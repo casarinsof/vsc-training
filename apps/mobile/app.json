@@ -6,9 +6,32 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": "vsctraining",
-    "plugins": ["expo-router"],
-    "ios": { "supportsTablet": true, "bundleIdentifier": "it.vsctraining.app" },
-    "android": { "package": "it.vsctraining.app", "adaptiveIcon": { "backgroundColor": "#080b09" } },
-    "experiments": { "typedRoutes": true }
+    "plugins": [
+      "expo-router"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "it.vsctraining.app"
+    },
+    "android": {
+      "package": "it.vsctraining.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#070707"
+      }
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "backgroundColor": "#070707",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#070707"
+    },
+    "icon": "./assets/icon.png",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
   }
 }

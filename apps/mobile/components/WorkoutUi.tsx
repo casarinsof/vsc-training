@@ -6,13 +6,13 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "rea
 export function StatusBadge({ status }: { status: CalendarStatus }) {
   if (status === "completed")
     return (
-      <View style={[styles.badge, { backgroundColor: "rgba(85,221,138,0.16)" }]}>
+      <View style={[styles.badge, { backgroundColor: "rgba(63,207,127,0.16)" }]}>
         <Ionicons name="checkmark" size={14} color={colors.success} />
       </View>
     );
   if (status === "missed")
     return (
-      <View style={[styles.badge, { backgroundColor: "rgba(255,104,104,0.16)" }]}>
+      <View style={[styles.badge, { backgroundColor: "rgba(255,107,94,0.16)" }]}>
         <Ionicons name="close" size={14} color={colors.danger} />
       </View>
     );

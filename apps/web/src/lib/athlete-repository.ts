@@ -165,6 +165,32 @@ export async function loadAssignmentOptions(
   };
 }
 
+/** Atleti del coach con un programma attivo, raggruppati per id programma. */
+export async function loadProgramAthletes(
+  supabase: Client,
+  coachId: string
+): Promise<Record<string, Array<{ id: string; name: string }>>> {
+  const links = await supabase.from("coach_athletes").select("athlete_id").eq("coach_id", coachId).neq("status", "invitato");
+  if (links.error) throw links.error;
+  const ids = (links.data ?? []).map((l) => l.athlete_id as string);
+  if (ids.length === 0) return {};
+  const [assignments, profiles] = await Promise.all([
+    supabase.from("program_assignments").select("athlete_id,program_id").in("athlete_id", ids).eq("active", true),
+    supabase.from("profiles").select("id,full_name").in("id", ids)
+  ]);
+  if (assignments.error) throw assignments.error;
+  if (profiles.error) throw profiles.error;
+  const names = new Map((profiles.data ?? []).map((p) => [p.id as string, (p.full_name as string) || "Atleta senza nome"]));
+  const result: Record<string, Array<{ id: string; name: string }>> = {};
+  for (const row of assignments.data ?? []) {
+    const programId = row.program_id as string;
+    const id = row.athlete_id as string;
+    (result[programId] ??= []).push({ id, name: names.get(id) ?? "Atleta senza nome" });
+  }
+  for (const list of Object.values(result)) list.sort((a, b) => a.name.localeCompare(b.name, "it"));
+  return result;
+}
+
 export interface AthleteDetailData {
   id: string;
   name: string;

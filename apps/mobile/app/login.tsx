@@ -2,6 +2,7 @@ import { colors, radii, spacing } from "@vsc-training/design-tokens";
 import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Logo } from "../components/Logo";
 import { supabase } from "../lib/supabase";
 
 export default function LoginScreen() {
@@ -34,7 +35,9 @@ export default function LoginScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Text style={styles.kicker}>VSC TRAINING</Text>
+        <View style={styles.logo}>
+          <Logo variant="full" width={260} />
+        </View>
         <Text style={styles.title}>Accedi</Text>
         <Text style={styles.subtitle}>Entra con le credenziali del tuo account.</Text>
         <View style={styles.card}>
@@ -59,7 +62,7 @@ export default function LoginScreen() {
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <TouchableOpacity style={styles.button} onPress={submit} disabled={busy}>
-            {busy ? <ActivityIndicator color={colors.background} /> : <Text style={styles.buttonText}>Accedi</Text>}
+            {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>Accedi</Text>}
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -70,6 +73,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   container: { flex: 1, padding: spacing.lg, justifyContent: "center" },
+  logo: { alignItems: "center", marginBottom: spacing.lg },
   kicker: { color: colors.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1.6 },
   title: { fontSize: 32, fontWeight: "800", color: colors.text, marginTop: 8 },
   subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 6 },
@@ -92,7 +96,7 @@ const styles = StyleSheet.create({
     height: 48,
     fontSize: 15
   },
-  error: { color: "#ff6b6b", fontSize: 13 },
+  error: { color: colors.danger, fontSize: 13 },
   button: {
     height: 52,
     borderRadius: 26,
@@ -100,5 +104,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  buttonText: { color: colors.background, fontSize: 15, fontWeight: "800" }
+  buttonText: { color: colors.onPrimary, fontSize: 15, fontWeight: "800" }
 });

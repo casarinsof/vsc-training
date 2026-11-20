@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 205 760 570" fill="none" role="img" aria-label="VSC">
+<defs><linearGradient id="vsc-mark-fade" gradientUnits="userSpaceOnUse" x1="15" y1="0" x2="735" y2="0"><stop offset="0" stop-color="#f2b7b3"/><stop offset="0.14" stop-color="#dc2c1f"/><stop offset="0.78" stop-color="#dc2c1f"/><stop offset="1" stop-color="#f2b7b3"/></linearGradient></defs>
+<path d="M15 625 H95 C150 625 165 600 205 535 L255 468 L368 725 L443 245 L562 730 L603 570 C618 515 640 495 690 495 H735" stroke="url(#vsc-mark-fade)" stroke-width="44" stroke-linejoin="round" stroke-linecap="butt"/>
+</svg>

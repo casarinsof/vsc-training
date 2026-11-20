@@ -5,6 +5,7 @@ import { AthletesRoster } from "@/components/AthletesRoster";
 import {
   loadAssignmentOptions,
   loadAthleteDetail,
+  loadProgramAthletes,
   loadRoster,
   type AthleteDetailData
 } from "@/lib/athlete-repository";
@@ -94,6 +95,7 @@ export default async function Page({ params }: { params: Promise<{ section?: str
   let detailError = false;
   let assignOptions: { programs: ProgramOption[]; athletes: AthleteOption[] } | undefined;
   let initialPrograms = undefined;
+  let programAthletes: Record<string, Array<{ id: string; name: string }>> | undefined;
   let initialInvites: AthleteInviteItem[] = [];
   let syncEnabled = false;
   let coachName = "Francesco Coach";
@@ -158,6 +160,7 @@ export default async function Page({ params }: { params: Promise<{ section?: str
         syncEnabled = true;
         try {
           assignOptions = await loadAssignmentOptions(supabase, user.id);
+          programAthletes = await loadProgramAthletes(supabase, user.id);
         } catch (error) {
           console.error("[assign options] load failed:", error);
         }
@@ -187,7 +190,7 @@ export default async function Page({ params }: { params: Promise<{ section?: str
         </section>
       )}
       {route === "programmi" && (
-        <ProgramEditor initialPrograms={initialPrograms} syncEnabled={syncEnabled} assignOptions={assignOptions} />
+        <ProgramEditor initialPrograms={initialPrograms} syncEnabled={syncEnabled} assignOptions={assignOptions} programAthletes={programAthletes} />
       )}
       {route === "impostazioni" && (
         <>

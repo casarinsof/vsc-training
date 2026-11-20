@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import { useEffect, useMemo, useState } from "react";
 import { getBrowserSupabaseClient } from "@/lib/supabase-auth-browser";
 
@@ -73,7 +74,7 @@ export default function AthleteSetupPage() {
   return (
     <main className="content" style={{ maxWidth: 620, paddingTop: 64 }}>
       <section className="panel" style={{ padding: 24, display: "grid", gap: 12 }}>
-        <p className="eyebrow">VSC TRAINING</p>
+        <BrandLogo variant="full" width={200} />
         <h1 style={{ margin: 0 }}>Completa il tuo accesso atleta</h1>
         <p className="muted" style={{ lineHeight: 1.6 }}>
           Imposta una password per il tuo account atleta e poi accedi dall'app mobile.
@@ -127,7 +128,7 @@ export default function AthleteSetupPage() {
         </form>
 
         {message ? (
-          <p className="muted" style={{ color: status === "error" ? "#ff8f8f" : "#7de2a9", margin: 0 }}>
+          <p className="muted" style={{ color: status === "error" ? "#ff6b5e" : "#3fcf7f", margin: 0 }}>
             {message}
           </p>
         ) : null}

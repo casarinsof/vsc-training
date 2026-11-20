@@ -2,17 +2,12 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Bookmark,
   CalendarPlus,
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
-  Copy,
   Library,
-  Plus,
-  Trash2,
   X
 } from "lucide-react";
 import {
@@ -24,6 +19,7 @@ import {
   workoutStatus,
   type AthleteWorkout
 } from "@vsc-training/shared";
+import { MenuItem, PlannerCell, PlannerGrid, PlannerWorkout } from "@/components/PlannerGrid";
 import { AthleteWorkoutEditor } from "@/components/AthleteWorkoutEditor";
 
 interface LibraryProgram {
@@ -48,7 +44,6 @@ async function api(url: string, method = "GET", body?: unknown): Promise<{ statu
   return { status: response.status, data };
 }
 
-const dowLabels = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"];
 const statusLabels = { completed: "Completato", missed: "Saltato", upcoming: "In programma" } as const;
 const CHUNK_WEEKS = 8;
 const MAX_BLOCKS_SHOWN = 4;
@@ -364,108 +359,66 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
         </div>
       </div>
 
-      <div className="cal-scroll" ref={scrollRef} onScroll={onScroll}>
-        <div className="cal-dow" ref={dowRef} role="row">
-          {dowLabels.map((d) => (
-            <span key={d} role="columnheader">{d}</span>
-          ))}
-        </div>
-        <div role="grid" aria-label="Calendario degli allenamenti">
-          {weeks.map((week) => {
-            const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
-            return (
-              <div key={week} className="cal-weekrow" data-week={week} role="rowgroup">
-                <div className="cal-band" aria-hidden="true">
-                  {days.map((date) => {
-                    const day = parseIso(date).day;
-                    return (
-                      <span key={date} className={date === today ? "today" : ""}>
-                        <Bookmark size={10} />
-                        <b>{day === 1 ? `1 ${monthShort(date)}` : day}</b>
-                      </span>
-                    );
-                  })}
-                </div>
-                <div className="cal-cells" role="row">
-                  {days.map((date) => {
-                    const list = byDate.get(date) ?? [];
-                    const isToday = date === today;
-                    const label = longDate(date);
-                    const showMenu = menuDate === date;
-                    return (
-                      <div
-                        key={date}
-                        role="gridcell"
-                        aria-label={label}
-                        className={`cal-cell${isToday ? " today" : ""}${activeCell === date || showMenu ? " active" : ""}`}
-                        onClick={(e) => e.target === e.currentTarget && setActiveCell(date)}
-                      >
-                        <div className="cal-tools">
-                          <button type="button" className="cal-add" title="Aggiungi" aria-label={`Aggiungi un allenamento: ${label}`} aria-haspopup="menu" aria-expanded={showMenu} onClick={() => setMenuDate(showMenu ? null : date)}>
-                            <Plus size={14} />
-                          </button>
-                          <button type="button" title="Incolla" aria-label={`Incolla: ${label}`} disabled={!clipboard || clipboard.ids.length === 0 || busy} onClick={() => paste(date)}>
-                            <ClipboardPaste size={13} />
-                          </button>
-                          <button type="button" title="Copia giornata" aria-label={`Copia gli allenamenti: ${label}`} disabled={list.length === 0} onClick={() => copyWorkouts(list, `${list.length} allenament${list.length === 1 ? "o" : "i"}`)}>
-                            <Copy size={13} />
-                          </button>
-                          <button type="button" className="danger" title="Elimina giornata" aria-label={`Elimina gli allenamenti: ${label}`} disabled={list.length === 0} onClick={() => setDeleting({ list, needsConfirm: false })}>
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                        {showMenu ? (
-                          <div className="cal-menu" role="menu">
-                            <button type="button" role="menuitem" onClick={() => addEmpty(date)}>
-                              <CalendarPlus size={14} /> Allenamento vuoto
-                            </button>
-                            <button type="button" role="menuitem" onClick={() => { setMenuDate(null); setLibraryDate(date); }}>
-                              <Library size={14} /> Dalla libreria
-                            </button>
-                          </div>
-                        ) : null}
-
-                        {list.map((w) => {
-                          const status = workoutStatus(w, today);
-                          const title = w.title || "Senza titolo";
-                          const shown = w.blocks.slice(0, MAX_BLOCKS_SHOWN);
-                          return (
-                            <div key={w.id} className={`cal-wo ${status}`}>
-                              <button type="button" className="cal-wo-main" onClick={() => setEditing(w)} aria-label={`${title}, ${statusLabels[status]}. Apri`}>
-                                <strong>
-                                  {status === "completed" ? <Check size={11} className="ok" aria-hidden="true" /> : null}
-                                  {status === "missed" ? <X size={11} className="ko" aria-hidden="true" /> : null}
-                                  {title}
-                                </strong>
-                                {shown.length > 0 ? (
-                                  <ul>
-                                    {shown.map((b) => (
-                                      <li key={b.id}>{b.title || "Blocco senza titolo"}</li>
-                                    ))}
-                                    {w.blocks.length > shown.length ? <li className="more">+{w.blocks.length - shown.length} altri</li> : null}
-                                  </ul>
-                                ) : null}
-                              </button>
-                              <span className="cal-wo-tools">
-                                <button type="button" title="Copia" aria-label={`Copia ${title}`} onClick={() => copyWorkouts([w], `“${title}”`)}>
-                                  <Copy size={11} />
-                                </button>
-                                <button type="button" className="danger" title="Elimina" aria-label={`Elimina ${title}`} onClick={() => setDeleting({ list: [w], needsConfirm: false })}>
-                                  <Trash2 size={11} />
-                                </button>
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <PlannerGrid
+        scrollRef={scrollRef}
+        dowRef={dowRef}
+        onScroll={onScroll}
+        ariaLabel="Calendario degli allenamenti"
+        weeks={weeks.map((week) => ({
+          key: week,
+          days: Array.from({ length: 7 }, (_, i) => {
+            const date = addDays(week, i);
+            const day = parseIso(date).day;
+            return { key: date, today: date === today, band: day === 1 ? `1 ${monthShort(date)}` : day };
+          })
+        }))}
+        renderCell={(_, d) => {
+          const date = d.key;
+          const list = byDate.get(date) ?? [];
+          const label = longDate(date);
+          return (
+            <PlannerCell
+              key={date}
+              label={label}
+              today={d.today}
+              active={activeCell === date}
+              onActivate={() => setActiveCell(date)}
+              menuOpen={menuDate === date}
+              onToggleMenu={() => setMenuDate(menuDate === date ? null : date)}
+              menu={
+                <>
+                  <MenuItem icon={<CalendarPlus size={14} />} onClick={() => addEmpty(date)}>Allenamento vuoto</MenuItem>
+                  <MenuItem icon={<Library size={14} />} onClick={() => { setMenuDate(null); setLibraryDate(date); }}>Dalla libreria</MenuItem>
+                </>
+              }
+              canPaste={!!clipboard && clipboard.ids.length > 0 && !busy}
+              onPaste={() => paste(date)}
+              canCopy={list.length > 0}
+              onCopy={() => copyWorkouts(list, `${list.length} allenament${list.length === 1 ? "o" : "i"}`)}
+              canClear={list.length > 0}
+              onClear={() => setDeleting({ list, needsConfirm: false })}
+              clearTitle="Elimina giornata"
+            >
+              {list.map((w) => {
+                const status = workoutStatus(w, today);
+                const title = w.title || "Senza titolo";
+                return (
+                  <PlannerWorkout
+                    key={w.id}
+                    title={title}
+                    status={status}
+                    statusLabel={statusLabels[status]}
+                    blocks={w.blocks}
+                    onOpen={() => setEditing(w)}
+                    onCopy={() => copyWorkouts([w], `“${title}”`)}
+                    onDelete={() => setDeleting({ list: [w], needsConfirm: false })}
+                  />
+                );
+              })}
+            </PlannerCell>
+          );
+        }}
+      />
 
       {editing ? (
         <AthleteWorkoutEditor

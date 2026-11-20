@@ -4,6 +4,7 @@ import { addDays, compliance, isoDate, parseIso, type AthleteWorkout } from "@vs
 import { useFocusEffect, useRouter } from "expo-router";
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Logo } from "../../components/Logo";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "../../components/WorkoutUi";
 import { listWorkouts } from "../../lib/workouts-sync";
 
@@ -58,8 +59,13 @@ export default function ProgressScreen() {
           />
         }
       >
-        <Text style={styles.title}>Progressi</Text>
-        <Text style={styles.subtitle}>Ultimi 90 giorni</Text>
+        <View style={styles.brandRow}>
+          <View>
+            <Text style={styles.title}>Progressi</Text>
+            <Text style={styles.subtitle}>Ultimi 90 giorni</Text>
+          </View>
+          <Logo variant="mark" width={52} />
+        </View>
 
         {workouts === null ? (
           <LoadingBlock />
@@ -124,6 +130,7 @@ export default function ProgressScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   scroll: { padding: spacing.md, paddingBottom: 40 },
+  brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { color: colors.text, fontSize: 28, fontWeight: "800" },
   subtitle: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   section: { color: colors.text, fontSize: 16, fontWeight: "800", marginTop: spacing.lg, marginBottom: spacing.sm },

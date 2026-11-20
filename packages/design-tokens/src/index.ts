@@ -1,15 +1,17 @@
 export const colors = {
-  background: "#080b09",
-  surface: "#111612",
-  surfaceRaised: "#182019",
-  border: "#283329",
-  primary: "#b9ff38",
-  primaryMuted: "#263b12",
-  text: "#f4f7f2",
-  textMuted: "#97a398",
-  success: "#55dd8a",
-  warning: "#ffbc42",
-  danger: "#ff6868"
+  background: "#070707",
+  surface: "#111112",
+  surfaceRaised: "#19191b",
+  border: "#2b2b2e",
+  primary: "#e0261d",
+  primaryMuted: "#3b0f0c",
+  primaryBright: "#ff4a3d",
+  onPrimary: "#ffffff",
+  text: "#f5f5f5",
+  textMuted: "#9b9ba1",
+  success: "#3fcf7f",
+  warning: "#ffb020",
+  danger: "#ff6b5e"
 } as const;
 
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
@@ -20,3 +22,6 @@ export const typography = {
   body: { fontSize: 16, lineHeight: 24, fontWeight: "400" },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: "500" }
 } as const;
+
+export * from "./brand";
+

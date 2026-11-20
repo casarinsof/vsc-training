@@ -14,6 +14,7 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Logo } from "../../components/Logo";
 import { EmptyBlock, ErrorBlock, LoadingBlock, StatusBadge } from "../../components/WorkoutUi";
 import { useAuth } from "../../lib/auth";
 import { listWorkouts } from "../../lib/workouts-sync";
@@ -114,8 +115,13 @@ export default function WorkoutsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.header}>
-        <Text style={styles.greeting}>{name ? `Ciao, ${name}` : "Ciao"}</Text>
-        <Text style={styles.subtitle}>I tuoi allenamenti</Text>
+        <View style={styles.brandRow}>
+          <View>
+            <Text style={styles.greeting}>{name ? `Ciao, ${name}` : "Ciao"}</Text>
+            <Text style={styles.subtitle}>I tuoi allenamenti</Text>
+          </View>
+          <Logo variant="mark" width={52} />
+        </View>
         <View style={styles.segment}>
           {(["upcoming", "past"] as const).map((key) => (
             <TouchableOpacity
@@ -212,6 +218,7 @@ export default function WorkoutsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   header: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.md },
+  brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   greeting: { color: colors.text, fontSize: 28, fontWeight: "800" },
   subtitle: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   segment: {
@@ -226,7 +233,7 @@ const styles = StyleSheet.create({
   segmentItem: { flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: radii.pill },
   segmentActive: { backgroundColor: colors.primary },
   segmentText: { color: colors.textMuted, fontWeight: "700", fontSize: 14 },
-  segmentTextActive: { color: colors.background },
+  segmentTextActive: { color: colors.onPrimary },
   monthNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: spacing.md },
   monthBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   monthLabel: { color: colors.text, fontSize: 16, fontWeight: "800" },
@@ -245,7 +252,7 @@ const styles = StyleSheet.create({
   dayHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
   dayHeadRight: { position: "absolute", top: spacing.md, right: spacing.md },
   dayLabel: { color: colors.textMuted, fontSize: 13, fontWeight: "700" },
-  dayToday: { color: colors.primary },
+  dayToday: { color: colors.primaryBright },
   workoutTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 10, paddingRight: 34 },
   blockRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   chip: {
@@ -256,8 +263,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  chipDone: { backgroundColor: colors.primaryMuted },
+  chipDone: { backgroundColor: "rgba(63,207,127,0.16)" },
   chipText: { color: colors.textMuted, fontSize: 11, fontWeight: "800" },
-  chipTextDone: { color: colors.primary },
+  chipTextDone: { color: colors.success },
   blockTitle: { color: colors.text, fontSize: 14, flex: 1 }
 });

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VSC Training · Coach",
+  title: "VSC Training Program",
+  icons: { icon: [{ url: "/brand/vsc-mark.svg", type: "image/svg+xml" }], apple: "/brand/vsc-mark.svg" },
   description: "Piattaforma italiana per coaching e programmazione sportiva"
 };
 

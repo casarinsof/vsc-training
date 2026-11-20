@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -121,10 +122,10 @@ export function CoachShell({
       style={{ ["--sidebar-width" as string]: `${collapsed ? 68 : width}px` }}
     >
       <aside className="sidebar">
-        <div className="logo">
-          <span>VSC</span>
-          {collapsed ? null : <strong>TRAINING</strong>}
-        </div>
+        <Link href="/dashboard" className="logo" aria-label="VSC Training Program">
+          <BrandLogo variant="full" className="logo-full" />
+          <BrandLogo variant="mark" className="logo-mark" />
+        </Link>
         <nav>
           {navigation.map(({ slug, label, icon: Icon }) => (
             <Link

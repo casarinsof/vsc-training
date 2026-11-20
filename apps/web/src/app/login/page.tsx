@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import { useEffect, useState } from "react";
 import { getBrowserSupabaseClient } from "@/lib/supabase-auth-browser";
 
@@ -70,7 +71,7 @@ export default function LoginPage() {
   return (
     <main className="content" style={{ maxWidth: 560, paddingTop: 80 }}>
       <section className="panel" style={{ padding: 24 }}>
-        <p className="eyebrow">VSC TRAINING</p>
+        <BrandLogo variant="full" width={200} />
         <h1 style={{ marginTop: 8 }}>Accesso Coach</h1>
         <p className="muted" style={{ marginTop: 6 }}>
           Accedi con email e password, oppure ricevi un link via email.
@@ -109,7 +110,7 @@ export default function LoginPage() {
         </form>
 
         {message ? (
-          <p className="muted" style={{ marginTop: 12, color: status === "error" ? "#ff8f8f" : undefined }}>
+          <p className="muted" style={{ marginTop: 12, color: status === "error" ? "#ff6b5e" : undefined }}>
             {message}
           </p>
         ) : null}

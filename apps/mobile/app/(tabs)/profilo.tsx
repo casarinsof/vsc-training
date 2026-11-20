@@ -1,6 +1,7 @@
 import { colors, radii, spacing } from "@vsc-training/design-tokens";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Logo } from "../../components/Logo";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 
@@ -9,7 +10,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        <Text style={styles.kicker}>VSC TRAINING</Text>
+        <Logo variant="mark" width={52} />
         <Text style={styles.title}>Profilo</Text>
         <View style={styles.card}>
           <Text style={styles.label}>ACCOUNT</Text>

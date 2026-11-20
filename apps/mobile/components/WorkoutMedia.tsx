@@ -115,7 +115,7 @@ export function WorkoutMedia({ athleteWorkoutId }: { athleteWorkoutId: string })
                 <Image source={{ uri: media.thumbnailUrl }} style={styles.thumb} />
                 {media.kind === "video" ? (
                   <View style={styles.play}>
-                    <Ionicons name="play" size={20} color={colors.background} />
+                    <Ionicons name="play" size={20} color={colors.onPrimary} />
                   </View>
                 ) : null}
                 {media.sizeBytes ? (
@@ -136,7 +136,7 @@ export function WorkoutMedia({ athleteWorkoutId }: { athleteWorkoutId: string })
                 style={styles.pendingRemove}
                 onPress={() => setPending((current) => current.filter((item) => item.id !== media.id))}
               >
-                <Ionicons name="close" size={12} color={colors.background} />
+                <Ionicons name="close" size={12} color={colors.onPrimary} />
               </TouchableOpacity>
             </View>
           ))}
@@ -158,7 +158,7 @@ export function WorkoutMedia({ athleteWorkoutId }: { athleteWorkoutId: string })
           style={[styles.send, !text.trim() && pending.length === 0 && styles.sendOff]}
           onPress={send}
         >
-          <Ionicons name="arrow-up" size={18} color={colors.background} />
+          <Ionicons name="arrow-up" size={18} color={colors.onPrimary} />
         </TouchableOpacity>
       </View>
     </View>
