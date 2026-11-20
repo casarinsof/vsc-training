@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarPlus, ClipboardPaste, Copy, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { AssignProgramDialog } from "@/components/AssignProgramDialog";
-import { BlockListEditor } from "@/components/BlockListEditor";
+import { InlineWorkoutEditor, uuid, uuidPattern } from "@/components/InlineWorkoutEditor";
 import { MenuItem, PlannerCell, PlannerGrid, PlannerWorkout } from "@/components/PlannerGrid";
 import type { AthleteOption, ProgramOption } from "@/lib/athlete-types";
 import {
@@ -31,16 +31,6 @@ import {
   type TrainingProgram,
   type Workout
 } from "@vsc-training/shared";
-
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function uuid(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
 
 /** Il database vuole UUID per allenamenti e blocchi: sostituisce gli id creati nell'editor. */
 function ensureUuids(program: TrainingProgram): TrainingProgram {
@@ -80,7 +70,7 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
   const [programs, setPrograms] = useState<TrainingProgram[]>(seedPrograms);
   const [activeProgramId, setActiveProgramId] = useState(seedPrograms[0]?.id ?? "");
   const [clipboard, setClipboard] = useState<Workout[] | null>(null);
-  const [editing, setEditing] = useState<{ weekId: string; workoutId: string } | null>(null);
+  const [editing, setEditing] = useState<{ weekId: string; workoutId: string; focusBlockId?: string } | null>(null);
   const [menuDay, setMenuDay] = useState<string | null>(null);
   const [activeCell, setActiveCell] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -219,6 +209,22 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
     setEditing({ weekId: week.id, workoutId: created.id });
   }
 
+  function openWorkout(weekId: string, workoutId: string, blockId?: string) {
+    if (editing?.workoutId === workoutId) {
+      if (blockId) document.querySelector<HTMLElement>(`[data-block-text="${blockId}"]`)?.focus();
+      return;
+    }
+    setEditing({ weekId, workoutId, focusBlockId: blockId });
+  }
+
+  function closeEditing(reason: "done" | "esc" | "outside") {
+    const id = editing?.workoutId;
+    setEditing(null);
+    if (id && reason !== "outside") {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-wo-open="${id}"]`)?.focus());
+    }
+  }
+
   function handleDeleteWorkout(week: ProgramWeek, dayId: string, workoutId: string) {
     updateWeek(week.id, (current) => removeWorkout(current, dayId, workoutId));
     if (editing?.workoutId === workoutId) setEditing(null);
@@ -275,17 +281,11 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
             </button>
           ) : null}
           {syncEnabled ? (
-            <div>
+            <div className={`save-stat ${saveState}`} role="status" aria-live="polite">
               <strong>
-                {saveState === "saving"
-                  ? "Sync…"
-                  : saveState === "saved"
-                    ? "Salvato"
-                    : saveState === "error"
-                      ? "Errore"
-                      : "Pronto"}
+                {saveState === "saving" ? "Salvataggio…" : saveState === "error" ? "Errore di salvataggio" : "Salvato"}
               </strong>
-              <span>supabase</span>
+              <span>{saveState === "error" ? "riprova a modificare" : "modifiche"}</span>
             </div>
           ) : null}
         </div>
@@ -366,6 +366,39 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
             weeks={program.weeks.map((week) => ({
               key: week.id,
               days: week.days.map((day) => ({ key: day.id })),
+              expanded: (() => {
+                if (!editing || editing.weekId !== week.id) return undefined;
+                const day = week.days.find((d) => d.workouts.some((x) => x.id === editing.workoutId));
+                const workout = day?.workouts.find((x) => x.id === editing.workoutId);
+                if (!day || !workout) return undefined;
+                return {
+                  dayKey: day.id,
+                  node: (
+                    <InlineWorkoutEditor
+                      key={workout.id}
+                      heading={`Settimana ${week.weekNumber} · ${dayNames[day.dayNumber - 1]}`}
+                      title={workout.name}
+                      description={workout.notes}
+                      descriptionLabel="Note della sessione per l’atleta"
+                      blocks={workout.blocks}
+                      saveState={saveState === "idle" ? "saved" : saveState}
+                      saveError="Errore di salvataggio"
+                      focusBlockId={editing.focusBlockId}
+                      onClose={closeEditing}
+                      onTitle={(name) => updateWeek(week.id, (c) => updateWorkout(c, workout.id, { name }))}
+                      onDescription={(notes) => updateWeek(week.id, (c) => updateWorkout(c, workout.id, { notes }))}
+                      onUpdateBlock={(id, changes) => updateWeek(week.id, (c) => updateBlockInWorkout(c, workout.id, id, changes))}
+                      onAddBlock={(block) => updateWeek(week.id, (c) => addBlockToWorkout(c, workout.id, block))}
+                      onRemoveBlock={(id) => updateWeek(week.id, (c) => removeBlockFromWorkout(c, workout.id, id))}
+                      onMoveBlock={(from, to) =>
+                        updateWeek(week.id, (c) =>
+                          moveBlock(c, { workoutId: workout.id, index: from }, { workoutId: workout.id, index: to })
+                        )
+                      }
+                    />
+                  )
+                };
+              })(),
               title: (
                 <>
                   <span>Settimana {week.weekNumber} ·</span>
@@ -408,6 +441,7 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
                   key={day.id}
                   label={label}
                   active={activeCell === day.id}
+                  editing={editing?.weekId === week.id && day.workouts.some((x) => x.id === editing.workoutId)}
                   onActivate={() => setActiveCell(day.id)}
                   menuOpen={menuDay === day.id}
                   onToggleMenu={() => setMenuDay(menuDay === day.id ? null : day.id)}
@@ -428,9 +462,11 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
                   {list.map((workout) => (
                     <PlannerWorkout
                       key={workout.id}
+                      id={workout.id}
+                      selected={editing?.workoutId === workout.id}
                       title={workout.name || "Senza titolo"}
                       blocks={workout.blocks}
-                      onOpen={() => setEditing({ weekId: week.id, workoutId: workout.id })}
+                      onOpen={(blockId) => openWorkout(week.id, workout.id, blockId)}
                       onCopy={() => handleCopyWorkouts([workout])}
                       onDelete={() => handleDeleteWorkout(week, day.id, workout.id)}
                     />
@@ -442,110 +478,7 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
         </section>
       </div>
 
-      {editingWeek && editingWorkout ? (
-        <ProgramWorkoutPanel
-          key={editingWorkout.id}
-          week={editingWeek}
-          workout={editingWorkout}
-          onClose={() => setEditing(null)}
-          onChange={(updater) => updateWeek(editingWeek.id, updater)}
-        />
-      ) : null}
-
       {toast ? <div className="toast">{toast}</div> : null}
-    </div>
-  );
-}
-
-function ProgramWorkoutPanel({
-  week,
-  workout,
-  onClose,
-  onChange
-}: {
-  week: ProgramWeek;
-  workout: Workout;
-  onClose: () => void;
-  onChange: (updater: (current: ProgramWeek) => ProgramWeek) => void;
-}) {
-  const [openBlockId, setOpenBlockId] = useState<string | null>(null);
-  const [drag, setDrag] = useState<number | null>(null);
-  const dayNumber = week.days.find((d) => d.workouts.some((w) => w.id === workout.id))?.dayNumber ?? 1;
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const move = (from: number, to: number) =>
-    onChange((current) => moveBlock(current, { workoutId: workout.id, index: from }, { workoutId: workout.id, index: to }));
-
-  return (
-    <div className="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="drawer workout-drawer" role="dialog" aria-modal="true" aria-labelledby="pw-title">
-        <button type="button" className="panel-toggle drawer-close" onClick={onClose} aria-label="Chiudi">
-          <X size={18} />
-        </button>
-        <p className="eyebrow">
-          Settimana {week.weekNumber} · {dayNames[dayNumber - 1]}
-        </p>
-        <h2 id="pw-title" className="aw-heading">{workout.name || "Allenamento senza titolo"}</h2>
-        <p className="notice aw-note">Le modifiche si salvano da sole e valgono per le prossime assegnazioni del programma.</p>
-
-        <div className="aw-fields">
-          <label className="field aw-wide">
-            Titolo
-            <input
-              className="text-input"
-              value={workout.name}
-              placeholder="Titolo dell’allenamento"
-              onChange={(e) => {
-                const name = e.target.value;
-                onChange((current) => updateWorkout(current, workout.id, { name }));
-              }}
-            />
-          </label>
-          <label className="field aw-wide">
-            Note della sessione
-            <textarea
-              className="text-area"
-              rows={3}
-              value={workout.notes}
-              placeholder="Note per l’atleta"
-              onChange={(e) => {
-                const notes = e.target.value;
-                onChange((current) => updateWorkout(current, workout.id, { notes }));
-              }}
-            />
-          </label>
-        </div>
-
-        <h3 className="aw-section">Blocchi</h3>
-        <div className="aw-blocks">
-          <BlockListEditor
-            blocks={workout.blocks}
-            openBlockId={openBlockId}
-            onOpenBlock={setOpenBlockId}
-            dragging={drag !== null}
-            onDragStartBlock={setDrag}
-            onDropAt={(index) => {
-              if (drag !== null) move(drag, index);
-              setDrag(null);
-            }}
-            onMoveBlock={(index, delta) => move(index, index + delta)}
-            onAddBlock={() => {
-              const created = { ...createBlock(""), id: uuid() };
-              onChange((current) => addBlockToWorkout(current, workout.id, created));
-              setOpenBlockId(created.id);
-            }}
-            onUpdateBlock={(blockId, changes) =>
-              onChange((current) => updateBlockInWorkout(current, workout.id, blockId, changes))
-            }
-            onRemoveBlock={(blockId) => onChange((current) => removeBlockFromWorkout(current, workout.id, blockId))}
-          />
-        </div>
-      </aside>
     </div>
   );
 }

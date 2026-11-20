@@ -485,3 +485,66 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .add-week{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:44px;border:0;border-top:1px solid var(--border);background:none;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
 .add-week:hover{color:var(--primary-bright);background:var(--surface)}
 .editor .cal-cell{min-height:130px}
+
+/* ======== Modifica in linea nella griglia ======== */
+.cal-cell.editing{background:rgba(224,38,29,.07);box-shadow:inset 0 -2px 0 var(--primary)}
+.cal-wo.selected{border-left-color:var(--primary-bright)}
+.cal-wo.selected .cal-wo-main strong{color:var(--primary-bright)}
+.cal-expand{position:relative;border-top:1px solid var(--primary);border-bottom:1px solid var(--border);background:var(--surface);padding:14px 18px 18px}
+.cal-caret{position:absolute;top:-7px;left:calc((var(--col) + .5) * 100% / 7);width:12px;height:12px;background:var(--surface);border-left:1px solid var(--primary);border-top:1px solid var(--primary);transform:translateX(-50%) rotate(45deg)}
+.cal-inline{display:flex;flex-direction:column;gap:12px}
+.ci-head{display:flex;align-items:center;gap:12px}
+.ci-heading{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--primary-bright)}
+.ci-state{margin-left:auto;font-size:11px;font-weight:700;color:var(--muted)}
+.ci-state.saving{color:var(--warning)}.ci-state.error{color:var(--danger)}.ci-state.saved{color:var(--success)}
+.ci-done{height:28px;padding:0 14px;border:0;border-radius:7px;background:var(--primary);color:var(--on-primary);font-size:12px;font-weight:800;cursor:pointer}
+.ci-done:hover{background:var(--primary-bright)}
+.ci-notice{margin:-4px 0 0;font-size:11px;color:var(--muted)}
+.ci-top{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1.4fr);gap:12px;align-items:start}
+.ci-title{height:38px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px;font-weight:800}
+.ci-desc,.ib-text,.ib-details textarea,.ib-details input{border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:12px;padding:8px 10px;resize:vertical;width:100%}
+.ci-title:focus,.ci-desc:focus,.ib-title:focus,.ib-text:focus,.ib-details input:focus,.ib-details textarea:focus{outline:none;border-color:var(--primary-bright)}
+.ci-blocks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
+.ib{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.ib-head{display:flex;align-items:center;gap:7px}
+.ib-grip{display:grid;place-items:center;width:16px;color:var(--muted);cursor:grab}
+.ib-title{flex:1;min-width:0;height:30px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:none;color:var(--text);font:inherit;font-size:12px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
+.ib-title:hover{border-color:var(--border)}
+.ib-actions{display:flex;gap:2px}
+.ib-actions button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
+.ib-actions button:hover:not(:disabled){background:var(--raised);color:var(--text)}
+.ib-actions .danger:hover{color:var(--danger)}
+.ib-actions button:disabled{opacity:.3;cursor:default}
+.ib-text{font-family:ui-monospace,"SFMono-Regular",Menlo,monospace;line-height:1.6;white-space:pre-wrap}
+.ib-more{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;padding:0}
+.ib-more:hover{color:var(--text)}
+.ib-details{display:grid;grid-template-columns:90px 1fr;gap:8px}
+.ib-details label{display:flex;flex-direction:column;gap:4px;font-size:10px;font-weight:700;letter-spacing:.4px;color:var(--muted)}
+.ib-details .full{grid-column:1/-1}
+.ib-result{padding:7px 10px;border-radius:8px;border:1px dashed var(--border);font-size:12px}
+.ib-result.done{border-color:rgba(63,207,127,.5);background:rgba(63,207,127,.07)}
+.ib-result strong{display:flex;align-items:center;gap:5px;font-size:10px;letter-spacing:.5px;color:var(--warning)}
+.ib-result.done strong{color:var(--success)}
+.ib-result em{margin-left:auto;font-style:normal;font-weight:500;color:var(--muted)}
+.ib-result p{margin:4px 0 0;white-space:pre-wrap;line-height:1.5}
+.ci-add{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px dashed var(--border);border-radius:8px;background:none;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
+.ci-add:hover{color:var(--primary-bright);border-color:var(--primary-bright)}
+.ci-footer{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border)}
+.ci-log{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.ci-log strong{color:var(--text)}
+.ci-log em{font-style:normal;color:var(--text)}
+.ci-move{display:flex;align-items:flex-end;gap:8px;margin-left:auto}
+.ci-move label{display:flex;flex-direction:column;gap:3px;font-size:10px;font-weight:700;color:var(--muted)}
+.ci-move input{height:30px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);padding:0 8px;font:inherit;font-size:12px;color-scheme:dark}
+.ci-move .band-btn{height:30px;border:1px solid var(--border)}
+.ci-move .band-btn:disabled{opacity:.4;cursor:default}
+.save-stat.error strong{color:var(--danger)}
+.save-stat.saving strong{color:var(--warning)}
+@media(max-width:760px){.ci-top{grid-template-columns:1fr}}
+
+/* Barra di icone in fondo alla cella: non copre il testo degli allenamenti */
+.cal-cell{padding-bottom:38px}
+.cal-tools{top:auto;bottom:5px;right:6px;grid-template-columns:repeat(4,24px);padding:3px}
+.cal-menu{top:auto;bottom:40px}
+.cal-today-menu{top:34px;bottom:auto}
+.cal-weekrow{scroll-margin-top:34px}

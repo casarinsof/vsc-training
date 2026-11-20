@@ -18,6 +18,8 @@ export interface PlannerWeek {
   /** Se presente la fascia mostra titolo e azioni invece dei numeri dei giorni. */
   title?: ReactNode;
   actions?: ReactNode;
+  /** Editor in linea: occupa tutta la riga sotto le celle, ancorato al giorno indicato. */
+  expanded?: { dayKey: string; node: ReactNode };
 }
 
 interface PlannerGridProps {
@@ -60,6 +62,15 @@ export function PlannerGrid({ weeks, renderCell, scrollRef, dowRef, onScroll, ar
             <div className="cal-cells" role="row">
               {week.days.map((d) => renderCell(week, d))}
             </div>
+            {week.expanded ? (
+              <div
+                className="cal-expand"
+                style={{ ["--col" as string]: Math.max(0, week.days.findIndex((d) => d.key === week.expanded?.dayKey)) }}
+              >
+                <i className="cal-caret" aria-hidden="true" />
+                {week.expanded.node}
+              </div>
+            ) : null}
           </div>
         ))}
         {footer}
@@ -72,6 +83,8 @@ interface PlannerCellProps {
   label: string;
   today?: boolean;
   active: boolean;
+  /** Giorno con un allenamento in modifica. */
+  editing?: boolean;
   onActivate: () => void;
   menuOpen: boolean;
   onToggleMenu: () => void;
@@ -92,6 +105,7 @@ export function PlannerCell({
   label,
   today,
   active,
+  editing,
   onActivate,
   menuOpen,
   onToggleMenu,
@@ -110,7 +124,7 @@ export function PlannerCell({
     <div
       role="gridcell"
       aria-label={label}
-      className={`cal-cell${today ? " today" : ""}${active || menuOpen ? " active" : ""}`}
+      className={`cal-cell${today ? " today" : ""}${active || menuOpen ? " active" : ""}${editing ? " editing" : ""}`}
       onClick={(e) => e.target === e.currentTarget && onActivate()}
     >
       <div className="cal-tools">
@@ -142,21 +156,29 @@ export function MenuItem({ icon, onClick, children }: { icon?: "plus" | ReactNod
 }
 
 interface PlannerWorkoutProps {
+  id: string;
+  selected?: boolean;
   title: string;
   status?: "completed" | "missed" | "upcoming";
   statusLabel?: string;
   blocks: Array<{ id: string; title: string }>;
   maxBlocks?: number;
-  onOpen: () => void;
+  /** blockId: clic su una riga di blocco, per modificarla subito. */
+  onOpen: (blockId?: string) => void;
   onCopy: () => void;
   onDelete: () => void;
 }
 
-export function PlannerWorkout({ title, status, statusLabel, blocks, maxBlocks = 4, onOpen, onCopy, onDelete }: PlannerWorkoutProps) {
+export function PlannerWorkout({ id, selected, title, status, statusLabel, blocks, maxBlocks = 4, onOpen, onCopy, onDelete }: PlannerWorkoutProps) {
   const shown = blocks.slice(0, maxBlocks);
   return (
-    <div className={`cal-wo ${status ?? ""}`}>
-      <button type="button" className="cal-wo-main" onClick={onOpen} aria-label={`${title}${statusLabel ? `, ${statusLabel}` : ""}. Apri`}>
+    <div className={`cal-wo ${status ?? ""}${selected ? " selected" : ""}`} data-selected={selected ? "true" : undefined}>
+      <button
+        type="button"
+        className="cal-wo-main"
+        data-wo-open={id}
+        aria-expanded={selected ?? false}
+        onClick={(e) => onOpen((e.target as HTMLElement).closest<HTMLElement>("li[data-block-id]")?.dataset.blockId)} aria-label={`${title}${statusLabel ? `, ${statusLabel}` : ""}. Apri`}>
         <strong>
           {status === "completed" ? <Check size={11} className="ok" aria-hidden="true" /> : null}
           {status === "missed" ? <X size={11} className="ko" aria-hidden="true" /> : null}
@@ -165,7 +187,7 @@ export function PlannerWorkout({ title, status, statusLabel, blocks, maxBlocks =
         {shown.length > 0 ? (
           <ul>
             {shown.map((b) => (
-              <li key={b.id}>{b.title || "Blocco senza titolo"}</li>
+              <li key={b.id} data-block-id={b.id}>{b.title || "Blocco senza titolo"}</li>
             ))}
             {blocks.length > shown.length ? <li className="more">+{blocks.length - shown.length} altri</li> : null}
           </ul>

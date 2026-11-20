@@ -20,7 +20,7 @@ import {
   type AthleteWorkout
 } from "@vsc-training/shared";
 import { MenuItem, PlannerCell, PlannerGrid, PlannerWorkout } from "@/components/PlannerGrid";
-import { AthleteWorkoutEditor } from "@/components/AthleteWorkoutEditor";
+import { AthleteWorkoutInline } from "@/components/AthleteWorkoutInline";
 
 interface LibraryProgram {
   programId: string;
@@ -75,7 +75,7 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
   const [todayMenu, setTodayMenu] = useState(false);
   const [activeCell, setActiveCell] = useState<string | null>(null);
   const [libraryDate, setLibraryDate] = useState<string | null>(null);
-  const [editing, setEditing] = useState<AthleteWorkout | null>(null);
+  const [editing, setEditing] = useState<{ id: string; focusBlockId?: string } | null>(null);
   const [deleting, setDeleting] = useState<{ list: AthleteWorkout[]; needsConfirm: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -250,7 +250,7 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
     if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Aggiunta non riuscita." });
     setMessage({ type: "ok", text: "Allenamento aggiunto" });
     await reload();
-    setEditing(data.workout as AthleteWorkout);
+    setEditing({ id: (data.workout as AthleteWorkout).id });
   }
 
   async function addFromLibrary(date: string, templateWorkoutId: string) {
@@ -300,6 +300,7 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
     }
     setBusy(false);
     if (removed.length) {
+      if (editing && removed.includes(editing.id)) setEditing(null);
       setClipboard((c) => (c ? { ...c, ids: c.ids.filter((id) => !removed.includes(id)) } : c));
       await reload();
     }
@@ -313,6 +314,24 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
         ? { type: "error", text: failed }
         : { type: "ok", text: removed.length === 1 ? "Allenamento eliminato" : "Allenamenti eliminati" }
     );
+  }
+
+  const editingWorkout = editing ? workouts.get(editing.id) : undefined;
+
+  function openWorkout(id: string, blockId?: string) {
+    if (editing?.id === id) {
+      if (blockId) document.querySelector<HTMLElement>(`[data-block-text="${blockId}"]`)?.focus();
+      return;
+    }
+    setEditing({ id, focusBlockId: blockId });
+  }
+
+  function closeEditing(reason: "done" | "esc" | "outside") {
+    const id = editing?.id;
+    setEditing(null);
+    if (id && reason !== "outside") {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-wo-open="${id}"]`)?.focus());
+    }
   }
 
   const deleteNames = deleting
@@ -366,6 +385,28 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
         ariaLabel="Calendario degli allenamenti"
         weeks={weeks.map((week) => ({
           key: week,
+          expanded:
+            editingWorkout && startOfWeekMonday(editingWorkout.scheduledOn) === week
+              ? {
+                  dayKey: editingWorkout.scheduledOn,
+                  node: (
+                    <AthleteWorkoutInline
+                      key={editingWorkout.id}
+                      workout={editingWorkout}
+                      heading={longDate(editingWorkout.scheduledOn)}
+                      focusBlockId={editing?.focusBlockId}
+                      onClose={closeEditing}
+                      onSaved={(saved) => setWorkouts((m) => new Map(m).set(saved.id, saved))}
+                      onMoved={() => {
+                        setEditing(null);
+                        setMessage({ type: "ok", text: "Allenamento spostato" });
+                        void reload();
+                      }}
+                      onError={(text) => setMessage({ type: "error", text })}
+                    />
+                  )
+                }
+              : undefined,
           days: Array.from({ length: 7 }, (_, i) => {
             const date = addDays(week, i);
             const day = parseIso(date).day;
@@ -382,6 +423,7 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
               label={label}
               today={d.today}
               active={activeCell === date}
+              editing={!!editingWorkout && editingWorkout.scheduledOn === date}
               onActivate={() => setActiveCell(date)}
               menuOpen={menuDate === date}
               onToggleMenu={() => setMenuDate(menuDate === date ? null : date)}
@@ -409,7 +451,9 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
                     status={status}
                     statusLabel={statusLabels[status]}
                     blocks={w.blocks}
-                    onOpen={() => setEditing(w)}
+                    selected={editing?.id === w.id}
+                    id={w.id}
+                    onOpen={(blockId) => openWorkout(w.id, blockId)}
                     onCopy={() => copyWorkouts([w], `“${title}”`)}
                     onDelete={() => setDeleting({ list: [w], needsConfirm: false })}
                   />
@@ -419,20 +463,6 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
           );
         }}
       />
-
-      {editing ? (
-        <AthleteWorkoutEditor
-          key={editing.id}
-          workout={editing}
-          today={today}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            setMessage({ type: "ok", text: "Allenamento salvato" });
-            void reload();
-          }}
-        />
-      ) : null}
 
       {libraryDate ? (
         <LibraryPicker date={libraryDate} busy={busy} onClose={() => setLibraryDate(null)} onPick={(id) => addFromLibrary(libraryDate, id)} />
