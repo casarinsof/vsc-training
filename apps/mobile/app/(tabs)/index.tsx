@@ -37,6 +37,8 @@ export default function TodayScreen() {
   const [syncedView, setSyncedView] = useState<SyncedWorkoutView | null>(null);
   const [loadingSync, setLoadingSync] = useState(false);
   const [syncLoaded, setSyncLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const { session } = useAuth();
   const athleteId = session?.user.id ?? "";
 
@@ -50,9 +52,14 @@ export default function TodayScreen() {
       }
 
       setLoadingSync(true);
-      const synced = await fetchAthleteWorkoutFromSupabase(athleteId, activeWeekNumber);
+      setLoadError(false);
+      try {
+        const synced = await fetchAthleteWorkoutFromSupabase(athleteId, activeWeekNumber);
+        if (!cancelled) setSyncedView(synced);
+      } catch {
+        if (!cancelled) setLoadError(true);
+      }
       if (!cancelled) {
-        setSyncedView(synced);
         setLoadingSync(false);
         setSyncLoaded(true);
       }
@@ -62,7 +69,7 @@ export default function TodayScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activeWeekNumber, athleteId]);
+  }, [activeWeekNumber, athleteId, reloadKey]);
 
   useEffect(() => {
     if (syncedView && syncedView.weekNumber !== activeWeekNumber) {
@@ -275,6 +282,11 @@ export default function TodayScreen() {
           </View>
         ) : null}
 
+        {loadError ? (
+          <TouchableOpacity onPress={() => setReloadKey((k) => k + 1)}>
+            <Text style={styles.errorText}>Impossibile caricare il programma. Tocca per riprovare.</Text>
+          </TouchableOpacity>
+        ) : null}
         {saveError ? <Text style={styles.errorText}>{saveError}</Text> : null}
 
         {workout ? (

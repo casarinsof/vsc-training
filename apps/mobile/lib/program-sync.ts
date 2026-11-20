@@ -59,6 +59,13 @@ function addDays(isoDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+function localToday(): string {
+  const n = new Date();
+  const m = String(n.getMonth() + 1).padStart(2, "0");
+  const d = String(n.getDate()).padStart(2, "0");
+  return `${n.getFullYear()}-${m}-${d}`;
+}
+
 export async function fetchAthleteWorkoutFromSupabase(
   athleteId: string,
   weekNumber: number
@@ -70,16 +77,18 @@ export async function fetchAthleteWorkoutFromSupabase(
     .select("program_id,starts_on")
     .eq("athlete_id", athleteId)
     .eq("active", true)
+    .lte("starts_on", localToday())
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle<AssignmentRow>();
 
-  if (assignmentError || !assignment) return null;
+  if (assignmentError) throw assignmentError;
+  if (!assignment) return null;
 
   const programId = assignment.program_id as string;
   const startsOn = assignment.starts_on;
 
-  const [{ data: program }, { data: weekRows }] = await Promise.all([
+  const [{ data: program, error: programError }, { data: weekRows, error: weeksError }] = await Promise.all([
     supabase.from("programs").select("name").eq("id", programId).maybeSingle<ProgramRow>(),
     supabase
       .from("workouts")
@@ -89,6 +98,9 @@ export async function fetchAthleteWorkoutFromSupabase(
       .returns<WorkoutWeekRow[]>()
   ]);
 
+  if (programError) throw programError;
+  if (weeksError) throw weeksError;
+
   const weekNumbers: number[] = Array.from(
     new Set((weekRows ?? []).map((item: WorkoutWeekRow) => item.week_number).filter(Boolean))
   );
@@ -97,7 +109,7 @@ export async function fetchAthleteWorkoutFromSupabase(
     ? weekNumber
     : (weekNumbers[0] ?? weekNumber);
 
-  const { data: workout } = await supabase
+  const { data: workout, error: workoutError } = await supabase
     .from("workouts")
     .select("id,title,description")
     .eq("program_id", programId)
@@ -107,6 +119,7 @@ export async function fetchAthleteWorkoutFromSupabase(
     .limit(1)
     .maybeSingle<WorkoutRow>();
 
+  if (workoutError) throw workoutError;
   if (!workout) {
     return {
       programName: (program?.name as string) ?? "Programma",
@@ -118,12 +131,14 @@ export async function fetchAthleteWorkoutFromSupabase(
     };
   }
 
-  const { data: blocks } = await supabase
+  const { data: blocks, error: blocksError } = await supabase
     .from("workout_blocks")
     .select("id,title,kind,instructions,rpe,notes,video_url,position")
     .eq("workout_id", workout.id)
     .order("position", { ascending: true })
     .returns<WorkoutBlockRow[]>();
+
+  if (blocksError) throw blocksError;
 
   const mappedBlocks: WorkoutBlock[] = (blocks ?? []).map((block: WorkoutBlockRow) => ({
     id: block.id,

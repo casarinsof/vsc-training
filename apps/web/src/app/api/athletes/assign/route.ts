@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { fail, guardCoach, uuidRe } from "@/lib/api-guard";
-import { isIsoDate, isoDate } from "@/lib/athlete-types";
+import { isIsoDate } from "@/lib/athlete-types";
 
 export async function POST(request: Request) {
   const guard = await guardCoach();
   if (!guard.ok) return guard.response;
-  const { supabase, user } = guard;
+  const { supabase } = guard;
 
   const body = (await request.json().catch(() => null)) as {
     programId?: unknown;
@@ -29,40 +29,17 @@ export async function POST(request: Request) {
 
   const ids = Array.from(new Set(athleteIds as string[]));
 
-  const { data: program } = await supabase
-    .from("programs")
-    .select("id")
-    .eq("id", programId)
-    .eq("coach_id", user.id)
-    .maybeSingle();
-  if (!program) return fail("Programma non trovato", 404);
-
-  const { data: links } = await supabase
-    .from("coach_athletes")
-    .select("athlete_id")
-    .eq("coach_id", user.id)
-    .in("athlete_id", ids);
-  if ((links ?? []).length !== ids.length) return fail("Atleta non valido");
-
-  const { data: created, error } = await supabase
-    .from("program_assignments")
-    .insert(ids.map((athlete_id) => ({ program_id: programId, athlete_id, starts_on: startsOn, active: true })))
-    .select("id,athlete_id");
-  if (error || !created) {
-    console.error("[assign] insert failed:", error);
-    return fail("Assegnazione non riuscita");
+  const { data: created, error } = await supabase.rpc("assign_program", {
+    p_program_id: programId,
+    p_athlete_ids: ids,
+    p_starts_on: startsOn
+  });
+  if (error) {
+    if (error.code === "P0002") return fail("Programma non trovato", 404);
+    if (error.code === "22023") return fail("Atleta non valido");
+    console.error("[assign] rpc failed:", error);
+    return fail("Assegnazione non riuscita", 500);
   }
 
-  const { error: closeError } = await supabase
-    .from("program_assignments")
-    .update({ active: false, ends_on: isoDate(new Date()) })
-    .in("athlete_id", ids)
-    .eq("active", true)
-    .not("id", "in", `(${created.map((row) => row.id).join(",")})`);
-  if (closeError) {
-    console.error("[assign] deactivate previous failed:", closeError);
-    return fail("Assegnazione salvata, ma il programma precedente è ancora attivo. Riprova.", 500);
-  }
-
-  return NextResponse.json({ ok: true, count: created.length });
+  return NextResponse.json({ ok: true, count: (created as unknown[] | null)?.length ?? 0 });
 }

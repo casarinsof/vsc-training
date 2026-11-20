@@ -38,26 +38,14 @@ export async function loadRoster(supabase: Client, coachId: string): Promise<Ros
   const ids = links.map((link) => link.athlete_id as string);
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
 
-  const [profiles, assignments, lastBlocks, lastLogs, recentBlocks, recentLogs] = await Promise.all([
+  const [profiles, assignments, lastActivity, recentBlocks, recentLogs] = await Promise.all([
     supabase.from("profiles").select("id,full_name,avatar_url").in("id", ids),
     supabase
       .from("program_assignments")
       .select("athlete_id,programs(name)")
       .in("athlete_id", ids)
       .eq("active", true),
-    supabase
-      .from("block_results")
-      .select("athlete_id,created_at")
-      .in("athlete_id", ids)
-      .order("created_at", { ascending: false })
-      .limit(500),
-    supabase
-      .from("workout_logs")
-      .select("athlete_id,completed_at")
-      .in("athlete_id", ids)
-      .not("completed_at", "is", null)
-      .order("completed_at", { ascending: false })
-      .limit(500),
+    supabase.rpc("athlete_last_activity", { p_athlete_ids: ids }),
     supabase
       .from("block_results")
       .select("athlete_id,created_at")
@@ -68,9 +56,10 @@ export async function loadRoster(supabase: Client, coachId: string): Promise<Ros
       .from("workout_logs")
       .select("athlete_id,completed_at")
       .in("athlete_id", ids)
+      .not("completed_at", "is", null)
       .gte("completed_at", since)
   ]);
-  for (const result of [profiles, assignments, lastBlocks, lastLogs, recentBlocks, recentLogs]) {
+  for (const result of [profiles, assignments, lastActivity, recentBlocks, recentLogs]) {
     if (result.error) throw result.error;
   }
 
@@ -88,8 +77,14 @@ export async function loadRoster(supabase: Client, coachId: string): Promise<Ros
     const current = last.get(id);
     if (!current || new Date(at) > new Date(current)) last.set(id, at);
   };
-  for (const row of lastBlocks.data ?? []) bump(row.athlete_id as string, row.created_at as string);
-  for (const row of lastLogs.data ?? []) bump(row.athlete_id as string, row.completed_at as string);
+  for (const row of (lastActivity.data ?? []) as {
+    athlete_id: string;
+    last_block_at: string | null;
+    last_log_at: string | null;
+  }[]) {
+    bump(row.athlete_id, row.last_block_at);
+    bump(row.athlete_id, row.last_log_at);
+  }
 
   const days = lastSevenDays();
   const activeDays = new Map<string, Set<string>>();
@@ -121,7 +116,7 @@ export async function loadAssignmentOptions(
   supabase: Client,
   coachId: string
 ): Promise<{ programs: ProgramOption[]; athletes: AthleteOption[] }> {
-  const [programs, links, active] = await Promise.all([
+  const [programs, links] = await Promise.all([
     supabase
       .from("programs")
       .select("id,name,duration_weeks")
@@ -131,16 +126,19 @@ export async function loadAssignmentOptions(
       .from("coach_athletes")
       .select("athlete_id,status")
       .eq("coach_id", coachId)
-      .neq("status", "invitato"),
-    supabase.from("program_assignments").select("athlete_id").eq("active", true)
+      .neq("status", "invitato")
   ]);
-  for (const result of [programs, links, active]) if (result.error) throw result.error;
+  for (const result of [programs, links]) if (result.error) throw result.error;
 
   const ids = (links.data ?? []).map((l) => l.athlete_id as string);
   const profiles = ids.length
     ? await supabase.from("profiles").select("id,full_name").in("id", ids)
     : { data: [], error: null };
   if (profiles.error) throw profiles.error;
+  const active = ids.length
+    ? await supabase.from("program_assignments").select("athlete_id").in("athlete_id", ids).eq("active", true)
+    : { data: [], error: null };
+  if (active.error) throw active.error;
   const activeSet = new Set((active.data ?? []).map((a) => a.athlete_id as string));
 
   return {

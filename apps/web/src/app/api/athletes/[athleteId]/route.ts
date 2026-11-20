@@ -13,7 +13,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ athle
   const body = (await request.json().catch(() => null)) as { goal?: unknown; status?: unknown } | null;
   const update: Record<string, string> = {};
   if (body?.goal !== undefined) {
-    if (typeof body.goal !== "string" || body.goal.length > 300) return fail("Obiettivo non valido");
+    if (typeof body.goal !== "string" || body.goal.trim().length > 300) return fail("Obiettivo non valido");
     update.goal = body.goal.trim();
   }
   if (body?.status !== undefined) {
