@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AssignProgramDialog } from "@/components/AssignProgramDialog";
+import type { AthleteOption, ProgramOption } from "@/lib/athlete-types";
 import {
   ClipboardPaste,
   Copy,
@@ -9,6 +11,7 @@ import {
   PanelLeftOpen,
   Play,
   Plus,
+  UserPlus,
   Trash2,
   X
 } from "lucide-react";
@@ -56,9 +59,11 @@ const blockKinds: BlockKind[] = ["single", "superset", "circuit"];
 interface ProgramEditorProps {
   initialPrograms?: TrainingProgram[];
   syncEnabled?: boolean;
+  assignOptions?: { programs: ProgramOption[]; athletes: AthleteOption[] };
 }
 
-export function ProgramEditor({ initialPrograms, syncEnabled = false }: ProgramEditorProps) {
+export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOptions }: ProgramEditorProps) {
+  const [assigning, setAssigning] = useState(false);
   const seedPrograms = initialPrograms && initialPrograms.length > 0 ? initialPrograms : trainingPrograms;
   const [programs, setPrograms] = useState<TrainingProgram[]>(seedPrograms);
   const [activeProgramId, setActiveProgramId] = useState(seedPrograms[0]?.id ?? "");
@@ -245,6 +250,11 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false }: ProgramE
             <strong>{countWeekBlocks(week)}</strong>
             <span>blocchi</span>
           </div>
+          {syncEnabled && assignOptions ? (
+            <button type="button" className="primary-button assign-cta" onClick={() => setAssigning(true)}>
+              <UserPlus size={16} /> Assegna
+            </button>
+          ) : null}
           {syncEnabled ? (
             <div>
               <strong>
@@ -261,6 +271,16 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false }: ProgramE
           ) : null}
         </div>
       </header>
+
+      {assigning && assignOptions ? (
+        <AssignProgramDialog
+          programs={assignOptions.programs}
+          athletes={assignOptions.athletes}
+          programId={program.id}
+          onClose={() => setAssigning(false)}
+          onDone={(text) => notify(text)}
+        />
+      ) : null}
 
       <div className={`editor-body${panelOpen ? "" : " panel-hidden"}`}>
         {panelOpen ? (

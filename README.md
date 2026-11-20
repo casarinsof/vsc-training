@@ -1,50 +1,71 @@
 # VSC Training
 
-MVP italiano per coaching sportivo con dashboard web per il coach e app iOS/Android per l’atleta. Il tema **Performance Dark** usa design tokens centralizzati, quindi colori, spaziature e raggi possono essere modificati senza riscrivere le interfacce.
+App di coaching sportivo in stile TrueCoach, per un solo coach e circa 40 atleti.
 
-## Applicazioni
+- `apps/web`: dashboard del coach (Next.js 16, App Router)
+- `apps/mobile`: app dell'atleta per iOS e Android (Expo / React Native), apribile anche nel browser per i test
+- `packages/shared`: tipi e logica dei programmi condivisi, con test
+- `packages/design-tokens`: colori, spaziature e raggi del tema Performance Dark
+- `supabase/`: migration del database, regole di accesso (RLS), dati di prova e modelli delle email
 
-- `apps/web`: dashboard coach responsive in Next.js con App Router e Tailwind CSS.
-- `apps/mobile`: app atleta Expo/React Native con navigazione a tab.
-- `packages/shared`: tipi, dati mock e logica condivisa con test.
-- `packages/design-tokens`: palette e fondamenta del tema Performance Dark.
-- `supabase/migrations`: schema PostgreSQL iniziale con indici e prime policy RLS.
+## Requisiti
 
-L’MVP usa dati mock e funziona senza account o servizi esterni.
+- Node.js 22 (il file `.node-version` lo seleziona in automatico con `fnm`)
+- Podman (o Docker) avviato: serve per Supabase in locale
+- Supabase CLI: `brew install supabase/tap/supabase`
 
-## Prerequisiti
+Con Podman, la Supabase CLI deve sapere dove trovarlo. Aggiungi a `~/.zshrc`:
 
-- Node.js 20.19 o successivo
-- npm 10 o successivo
-- Expo Go su dispositivo, oppure Xcode/Android Studio per un simulatore
+```bash
+eval "$(fnm env --use-on-cd)"
+export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"
+```
 
-## Installazione
+## Avvio in locale
 
 ```bash
 npm install
+supabase start -x vector,logflare,edge-runtime,imgproxy   # database, login, storage, email di prova
+npm run dev:web                                          # dashboard coach: http://localhost:3000
+npm run dev:mobile:web                                   # app atleta nel browser: http://localhost:8081
+npm run dev:mobile                                       # app atleta su telefono (Expo Go, QR code)
 ```
 
-## Sviluppo
+Per la prima configurazione crea i file `.env.local` partendo da `.env.example`:
 
-Dashboard coach:
+- `apps/web/.env.local`: `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321`, le chiavi `ANON_KEY` e `SERVICE_ROLE_KEY` mostrate da `supabase status`, e `APP_URL=http://localhost:3000`
+- `apps/mobile/.env.local`: `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Per il telefono usa l'IP del Mac in rete locale (es. `http://192.168.1.20:54321`), non `127.0.0.1`
 
-```bash
-npm run dev:web
-```
+### Servizi locali
 
-App atleta:
+| Servizio | Indirizzo |
+|---|---|
+| Dashboard coach | http://localhost:3000 |
+| App atleta (browser) | http://localhost:8081 |
+| Email inviate (Mailpit) | http://127.0.0.1:54324 |
+| Database (Supabase Studio) | http://127.0.0.1:54323 |
 
-```bash
-npm run dev:mobile
-```
+### Utenti di prova
 
-Entrambe le applicazioni:
+Password per tutti: `password123`
 
-```bash
-npm run dev
-```
+| Email | Ruolo | Note |
+|---|---|---|
+| `coach@vsc.local` | coach | proprietario del programma "Forza base" |
+| `elena@vsc.local` | atleta | programma assegnato |
+| `marco@vsc.local` | atleta | nessun programma |
 
-Expo mostrerà un QR code per Expo Go e i comandi per aprire simulatori iOS/Android.
+`supabase db reset` riapplica tutte le migration e ricarica i dati di prova.
+
+### Giro di prova completo
+
+1. Accedi alla dashboard come coach e apri **Atleti → Invita atleta**.
+2. Apri Mailpit, apri l'email di invito e clicca **Attiva il tuo account**, poi imposta la password.
+3. Torna alla dashboard, apri la scheda del nuovo atleta e assegnagli un programma.
+4. Accedi all'app atleta con il nuovo account: inserisci i risultati e completa l'allenamento.
+5. Nella scheda atleta della dashboard compaiono risultati, RPE e feedback.
+
+Usa due browser diversi (o una finestra in incognito) per avere coach e atleta collegati insieme.
 
 ## Controlli qualità
 
@@ -55,51 +76,29 @@ npm run lint
 npm run build
 ```
 
-## Configurazione futura di Supabase
+## Sicurezza e accessi
 
-1. Crea un progetto Supabase e applica `supabase/migrations/202609070001_initial_schema.sql`.
-2. Copia `.env.example` in `.env.local` e inserisci URL e chiavi pubbliche del progetto.
-3. Aggiungi i client Supabase alle due app e sostituisci i mock di `@vsc-training/shared`.
-4. Completa e verifica tutte le policy RLS prima di usare dati reali.
+- Nessuna registrazione libera: gli atleti entrano solo tramite invito del coach.
+- La dashboard e le API del coach sono riservate agli utenti con ruolo `coach`.
+- Tutte le tabelle hanno RLS attiva: ogni atleta vede solo i propri dati e i programmi assegnati.
+- La service-role key va solo nelle variabili del server web, mai nell'app mobile o nel browser.
 
-Non inserire mai la service-role key in variabili esposte al browser o all’app mobile.
+## Email
 
-## Ambienti consigliati (dev / staging / prod)
+In locale le email non partono davvero: le raccoglie Mailpit. Online serve un servizio SMTP esterno (consigliato Resend, piano gratuito), configurato in Supabase → Authentication → Emails → SMTP Settings. Il modello dell'invito è in `supabase/templates/invite.html` e va caricato anche nel progetto online: il link deve passare da `/auth/callback?token_hash=...`, altrimenti l'attivazione dell'atleta non funziona.
 
-Per evitare rework mentre il prodotto evolve, prepara subito le fondamenta di deploy:
+## Stato e roadmap
 
-1. **Dev locale**: usa `.env`/`.env.local` per sviluppo.
-2. **Staging online**: pubblica una versione web con URL pubblico (es. Vercel) e database Supabase dedicato o schema separato.
-3. **Produzione**: attiva solo dopo freeze funzionale minimo e smoke test.
+Fatto:
 
-Variabili chiave:
+- Editor dei programmi (settimane, giorni, blocchi a testo libero, video)
+- Inviti degli atleti con attivazione e scelta della password
+- Elenco atleti, scheda atleta, assegnazione dei programmi
+- App atleta: login, allenamento del giorno, risultati per blocco, completamento con RPE e feedback
 
-- `APP_URL`: URL canonico server-side (es. `https://staging.vsc-training.it` o `https://app.vsc-training.it`).
-- `NEXT_PUBLIC_APP_URL`: fallback client/public se necessario.
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` (solo server)
+Da fare:
 
-Per gli inviti atleta, il backend usa `APP_URL`/`NEXT_PUBLIC_APP_URL` per costruire i link di callback in modo coerente con il dominio reale.
-
-## Checklist pre go-live web (senza store mobile)
-
-1. Deploy `staging` funzionante con login, callback e inviti end-to-end.
-2. Redirect URL configurati in Supabase (`/auth/callback` su staging e prod).
-3. Policy RLS verificate su tutte le tabelle con dati reali.
-4. Rotazione chiavi e segreti, nessun segreto in repository o log.
-5. Typecheck, lint e build verdi su CI.
-6. Monitoring errori (es. Sentry) e piano rollback documentato.
-7. Backup database testato con restore di prova.
-
-## Architettura
-
-I workspace npm condividono tipi e design tokens direttamente dai sorgenti TypeScript. Next.js transpila i package locali; Metro/Expo risolve gli stessi workspace. Questa struttura mantiene coerenti modello dati e identità visiva tra web, iOS e Android.
-
-## Stato MVP
-
-- Dashboard coach con metriche, atleti, attività e navigazione completa.
-- App atleta con allenamento del giorno e sezioni Programma, Progressi, Messaggi e Profilo.
-- Tema Performance Dark centralizzato e sostituibile.
-- Schema dati per utenti, coaching, esercizi, programmi, log, misure e chat.
-- Integrazione Supabase, autenticazione, notifiche e pagamenti previste nelle iterazioni successive.
+- **Fase 1**: calendario per atleta, libreria esercizi con link YouTube, feed dei risultati e dati reali nella dashboard, allenamento del giorno calcolato dalla data
+- **Fase 2**: chat coach-atleta, notifiche push, caricamento di foto e video su Cloudflare R2, progressi (misure, foto, record)
+- **Fase 3**: profilo atleta, eliminazione dell'account, informativa privacy, materiale per App Store e Google Play
+- **Fase 4**: messa online (Supabase, Resend, R2, hosting web), CI, backup notturno, monitoraggio errori, pubblicazione sugli store

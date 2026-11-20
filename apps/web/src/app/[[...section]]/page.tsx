@@ -1,5 +1,15 @@
 import { athletes } from "@vsc-training/shared";
-import { AthletesInvitePanel, type AthleteInviteItem } from "@/components/AthletesInvitePanel";
+import type { AthleteInviteItem } from "@/components/AthletesInvitePanel";
+import { AthleteDetail } from "@/components/AthleteDetail";
+import { AthletesRoster } from "@/components/AthletesRoster";
+import {
+  loadAssignmentOptions,
+  loadAthleteDetail,
+  loadRoster,
+  type AthleteDetailData
+} from "@/lib/athlete-repository";
+import { uuidRe } from "@/lib/api-guard";
+import type { AthleteOption, ProgramOption, RosterAthlete } from "@/lib/athlete-types";
 import { CoachShell } from "@/components/CoachShell";
 import { CoachProfileSettings } from "@/components/CoachProfileSettings";
 import { ProgramEditor } from "@/components/ProgramEditor";
@@ -75,7 +85,14 @@ function GenericSection({ section }: { section: string }) {
 }
 
 export default async function Page({ params }: { params: Promise<{ section?: string[] }> }) {
-  const route = (await params).section?.[0] ?? "dashboard";
+  const segments = (await params).section ?? [];
+  const route = segments[0] ?? "dashboard";
+  const athleteId = route === "atleti" ? segments[1] : undefined;
+  let roster: RosterAthlete[] = [];
+  let rosterError = false;
+  let detail: AthleteDetailData | null = null;
+  let detailError = false;
+  let assignOptions: { programs: ProgramOption[]; athletes: AthleteOption[] } | undefined;
   let initialPrograms = undefined;
   let initialInvites: AthleteInviteItem[] = [];
   let syncEnabled = false;
@@ -110,7 +127,22 @@ export default async function Page({ params }: { params: Promise<{ section?: str
       if (profile?.full_name) coachName = profile.full_name;
       if (profile?.avatar_url) coachAvatarUrl = profile.avatar_url;
 
-      if (route === "atleti") {
+      if (route === "atleti" && athleteId) {
+        if (uuidRe.test(athleteId)) {
+          try {
+            detail = await loadAthleteDetail(supabase, user.id, athleteId);
+          } catch (error) {
+            console.error("[athlete detail] load failed:", error);
+            detailError = true;
+          }
+        }
+      } else if (route === "atleti") {
+        try {
+          roster = await loadRoster(supabase, user.id);
+        } catch (error) {
+          console.error("[roster] load failed:", error);
+          rosterError = true;
+        }
         const { data: invites } = await supabase
           .from("athlete_invites")
           .select("id,athlete_email,athlete_name,status,created_at")
@@ -124,6 +156,11 @@ export default async function Page({ params }: { params: Promise<{ section?: str
       if (route === "programmi") {
         initialPrograms = await loadProgramsForEditor({ supabase, coachId: user.id });
         syncEnabled = true;
+        try {
+          assignOptions = await loadAssignmentOptions(supabase, user.id);
+        } catch (error) {
+          console.error("[assign options] load failed:", error);
+        }
       }
     }
   }
@@ -137,20 +174,20 @@ export default async function Page({ params }: { params: Promise<{ section?: str
       coachAvatarUrl={coachAvatarUrl}
     >
       {route === "dashboard" && <Dashboard />}
-      {route === "atleti" && (
-        <>
-          <header className="page-header">
-            <div>
-              <p className="eyebrow">VSC TRAINING</p>
-              <h1>Atleti</h1>
-              <p>Invita nuovi atleti con link automatico e monitora gli inviti inviati.</p>
-            </div>
-          </header>
-          <AthletesInvitePanel initialInvites={initialInvites} />
-        </>
+      {route === "atleti" && !athleteId && (
+        <AthletesRoster athletes={roster} invites={initialInvites} loadError={rosterError} />
+      )}
+      {route === "atleti" && athleteId && detail && <AthleteDetail athlete={detail} />}
+      {route === "atleti" && athleteId && !detail && (
+        <section className="panel empty-state">
+          <Dumbbell size={42} />
+          <h2>{detailError ? "Non riesco a caricare l’atleta" : "Atleta non trovato"}</h2>
+          <p>{detailError ? "Riprova tra qualche istante." : "Questo atleta non fa parte del tuo roster."}</p>
+          <Link className="secondary-button" href="/atleti">Torna agli atleti</Link>
+        </section>
       )}
       {route === "programmi" && (
-        <ProgramEditor initialPrograms={initialPrograms} syncEnabled={syncEnabled} />
+        <ProgramEditor initialPrograms={initialPrograms} syncEnabled={syncEnabled} assignOptions={assignOptions} />
       )}
       {route === "impostazioni" && (
         <>

@@ -1,0 +1,277 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  isoDate,
+  type ActiveAssignment,
+  type ActivityItem,
+  type AthleteOption,
+  type AthleteStatus,
+  type ProgramOption,
+  type RosterAthlete
+} from "@/lib/athlete-types";
+
+type Client = SupabaseClient;
+
+function lastSevenDays(): string[] {
+  const days: string[] = [];
+  const now = new Date();
+  for (let i = 6; i >= 0; i -= 1) {
+    days.push(isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)));
+  }
+  return days;
+}
+
+function localDay(value: string): string {
+  return isoDate(new Date(value));
+}
+
+export async function loadRoster(supabase: Client, coachId: string): Promise<RosterAthlete[]> {
+  const { data: links, error } = await supabase
+    .from("coach_athletes")
+    .select("athlete_id,status,goal,created_at")
+    .eq("coach_id", coachId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  if (!links || links.length === 0) return [];
+
+  const ids = links.map((link) => link.athlete_id as string);
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+
+  const [profiles, assignments, lastBlocks, lastLogs, recentBlocks, recentLogs] = await Promise.all([
+    supabase.from("profiles").select("id,full_name,avatar_url").in("id", ids),
+    supabase
+      .from("program_assignments")
+      .select("athlete_id,programs(name)")
+      .in("athlete_id", ids)
+      .eq("active", true),
+    supabase
+      .from("block_results")
+      .select("athlete_id,created_at")
+      .in("athlete_id", ids)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("workout_logs")
+      .select("athlete_id,completed_at")
+      .in("athlete_id", ids)
+      .not("completed_at", "is", null)
+      .order("completed_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("block_results")
+      .select("athlete_id,created_at")
+      .in("athlete_id", ids)
+      .eq("completed", true)
+      .gte("created_at", since),
+    supabase
+      .from("workout_logs")
+      .select("athlete_id,completed_at")
+      .in("athlete_id", ids)
+      .gte("completed_at", since)
+  ]);
+  for (const result of [profiles, assignments, lastBlocks, lastLogs, recentBlocks, recentLogs]) {
+    if (result.error) throw result.error;
+  }
+
+  const profileById = new Map((profiles.data ?? []).map((p) => [p.id as string, p]));
+  const programByAthlete = new Map<string, string>();
+  for (const row of assignments.data ?? []) {
+    const program = row.programs as unknown as { name: string } | { name: string }[] | null;
+    const name = Array.isArray(program) ? program[0]?.name : program?.name;
+    if (name) programByAthlete.set(row.athlete_id as string, name);
+  }
+
+  const last = new Map<string, string>();
+  const bump = (id: string, at: string | null) => {
+    if (!at) return;
+    const current = last.get(id);
+    if (!current || new Date(at) > new Date(current)) last.set(id, at);
+  };
+  for (const row of lastBlocks.data ?? []) bump(row.athlete_id as string, row.created_at as string);
+  for (const row of lastLogs.data ?? []) bump(row.athlete_id as string, row.completed_at as string);
+
+  const days = lastSevenDays();
+  const activeDays = new Map<string, Set<string>>();
+  const mark = (id: string, at: string | null) => {
+    if (!at) return;
+    if (!activeDays.has(id)) activeDays.set(id, new Set());
+    activeDays.get(id)!.add(localDay(at));
+  };
+  for (const row of recentBlocks.data ?? []) mark(row.athlete_id as string, row.created_at as string);
+  for (const row of recentLogs.data ?? []) mark(row.athlete_id as string, row.completed_at as string);
+
+  return links.map((link) => {
+    const id = link.athlete_id as string;
+    const profile = profileById.get(id);
+    return {
+      id,
+      name: (profile?.full_name as string) || "Atleta senza nome",
+      avatarUrl: (profile?.avatar_url as string | null) ?? null,
+      goal: (link.goal as string | null) ?? "",
+      status: link.status as AthleteStatus,
+      programName: programByAthlete.get(id) ?? null,
+      lastActivity: last.get(id) ?? null,
+      week: days.map((day) => activeDays.get(id)?.has(day) ?? false)
+    };
+  });
+}
+
+export async function loadAssignmentOptions(
+  supabase: Client,
+  coachId: string
+): Promise<{ programs: ProgramOption[]; athletes: AthleteOption[] }> {
+  const [programs, links, active] = await Promise.all([
+    supabase
+      .from("programs")
+      .select("id,name,duration_weeks")
+      .eq("coach_id", coachId)
+      .order("name"),
+    supabase
+      .from("coach_athletes")
+      .select("athlete_id,status")
+      .eq("coach_id", coachId)
+      .neq("status", "invitato"),
+    supabase.from("program_assignments").select("athlete_id").eq("active", true)
+  ]);
+  for (const result of [programs, links, active]) if (result.error) throw result.error;
+
+  const ids = (links.data ?? []).map((l) => l.athlete_id as string);
+  const profiles = ids.length
+    ? await supabase.from("profiles").select("id,full_name").in("id", ids)
+    : { data: [], error: null };
+  if (profiles.error) throw profiles.error;
+  const activeSet = new Set((active.data ?? []).map((a) => a.athlete_id as string));
+
+  return {
+    programs: (programs.data ?? []).map((p) => ({
+      id: p.id as string,
+      name: p.name as string,
+      durationWeeks: (p.duration_weeks as number) ?? 0
+    })),
+    athletes: (profiles.data ?? [])
+      .map((p) => ({
+        id: p.id as string,
+        name: (p.full_name as string) || "Atleta senza nome",
+        hasActive: activeSet.has(p.id as string)
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "it"))
+  };
+}
+
+export interface AthleteDetailData {
+  id: string;
+  name: string;
+  email: string | null;
+  avatarUrl: string | null;
+  goal: string;
+  status: AthleteStatus;
+  assignment: ActiveAssignment | null;
+  activity: ActivityItem[];
+  options: { programs: ProgramOption[]; athletes: AthleteOption[] };
+}
+
+export async function loadAthleteDetail(
+  supabase: Client,
+  coachId: string,
+  athleteId: string
+): Promise<AthleteDetailData | null> {
+  const { data: link, error } = await supabase
+    .from("coach_athletes")
+    .select("status,goal")
+    .eq("coach_id", coachId)
+    .eq("athlete_id", athleteId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!link) return null;
+
+  const [profile, invite, assignment, blocks, logs, options] = await Promise.all([
+    supabase.from("profiles").select("full_name,avatar_url").eq("id", athleteId).maybeSingle(),
+    supabase
+      .from("athlete_invites")
+      .select("athlete_email")
+      .eq("coach_id", coachId)
+      .eq("athlete_id", athleteId)
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("program_assignments")
+      .select("id,program_id,starts_on,programs(name,duration_weeks)")
+      .eq("athlete_id", athleteId)
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("block_results")
+      .select("id,result,completed,created_at,workout_blocks(title,workouts(title))")
+      .eq("athlete_id", athleteId)
+      .order("created_at", { ascending: false })
+      .limit(30),
+    supabase
+      .from("workout_logs")
+      .select("id,completed_at,session_rpe,athlete_feedback,duration_minutes,workouts(title)")
+      .eq("athlete_id", athleteId)
+      .not("completed_at", "is", null)
+      .order("completed_at", { ascending: false })
+      .limit(30),
+    loadAssignmentOptions(supabase, coachId)
+  ]);
+  for (const result of [profile, assignment, blocks, logs]) if (result.error) throw result.error;
+
+  const one = <T,>(value: unknown): T | null =>
+    (Array.isArray(value) ? (value[0] ?? null) : (value ?? null)) as T | null;
+
+  let active: ActiveAssignment | null = null;
+  if (assignment.data) {
+    const program = one<{ name: string; duration_weeks: number }>(assignment.data.programs);
+    active = {
+      id: assignment.data.id as string,
+      programId: assignment.data.program_id as string,
+      programName: program?.name ?? "Programma",
+      durationWeeks: program?.duration_weeks ?? 0,
+      startsOn: assignment.data.starts_on as string
+    };
+  }
+
+  const activity: ActivityItem[] = [];
+  for (const row of blocks.data ?? []) {
+    const block = one<{ title: string; workouts: unknown }>(row.workout_blocks);
+    const workout = one<{ title: string }>(block?.workouts);
+    activity.push({
+      id: `b-${row.id}`,
+      kind: "blocco",
+      at: row.created_at as string,
+      title: block?.title || "Blocco",
+      subtitle: workout?.title ?? "",
+      text: (row.result as string) ?? "",
+      rpe: null
+    });
+  }
+  for (const row of logs.data ?? []) {
+    const workout = one<{ title: string }>(row.workouts);
+    const minutes = row.duration_minutes as number | null;
+    activity.push({
+      id: `w-${row.id}`,
+      kind: "workout",
+      at: row.completed_at as string,
+      title: workout?.title ?? "Workout",
+      subtitle: minutes ? `${minutes} min` : "Workout completato",
+      text: (row.athlete_feedback as string | null) ?? "",
+      rpe: row.session_rpe === null ? null : Number(row.session_rpe)
+    });
+  }
+  activity.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+
+  return {
+    id: athleteId,
+    name: (profile.data?.full_name as string) || "Atleta senza nome",
+    email: (invite.data?.athlete_email as string | undefined) ?? null,
+    avatarUrl: (profile.data?.avatar_url as string | null) ?? null,
+    goal: (link.goal as string | null) ?? "",
+    status: link.status as AthleteStatus,
+    assignment: active,
+    activity: activity.slice(0, 40),
+    options
+  };
+}

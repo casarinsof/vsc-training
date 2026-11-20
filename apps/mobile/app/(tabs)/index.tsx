@@ -13,6 +13,7 @@ import { useAuth } from "../../lib/auth";
 import { hasSupabaseConfig, supabase } from "../../lib/supabase";
 import {
   Linking,
+  Modal,
   ScrollView,
   TextInput,
   StyleSheet,
@@ -35,6 +36,7 @@ export default function TodayScreen() {
   const [activeWeekNumber, setActiveWeekNumber] = useState(localWeekNumbers[0] ?? 1);
   const [syncedView, setSyncedView] = useState<SyncedWorkoutView | null>(null);
   const [loadingSync, setLoadingSync] = useState(false);
+  const [syncLoaded, setSyncLoaded] = useState(false);
   const { session } = useAuth();
   const athleteId = session?.user.id ?? "";
 
@@ -52,6 +54,7 @@ export default function TodayScreen() {
       if (!cancelled) {
         setSyncedView(synced);
         setLoadingSync(false);
+        setSyncLoaded(true);
       }
     }
 
@@ -71,11 +74,12 @@ export default function TodayScreen() {
     fallbackProgram.weeks.find((item) => item.weekNumber === activeWeekNumber) ??
     fallbackProgram.weeks[0];
   const localWorkout = localWeek?.days[0]?.workouts[0] ?? null;
+  const remote = hasSupabaseConfig;
 
-  const weekNumbers = syncedView?.weekNumbers.length ? syncedView.weekNumbers : localWeekNumbers;
-  const workout = syncedView?.workout ?? localWorkout;
-  const programName = syncedView?.programName ?? fallbackProgram.name;
-  const weekLabel = syncedView?.weekLabel ?? localWeek?.label ?? `Week ${activeWeekNumber}`;
+  const weekNumbers = remote ? (syncedView?.weekNumbers ?? []) : localWeekNumbers;
+  const workout = remote ? (syncedView?.workout ?? null) : localWorkout;
+  const programName = remote ? (syncedView?.programName ?? "") : fallbackProgram.name;
+  const weekLabel = remote ? (syncedView?.weekLabel ?? "") : syncedView?.weekLabel ?? localWeek?.label ?? `Week ${activeWeekNumber}`;
 
   const [results, setResults] = useState<Record<string, BlockResult>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -112,6 +116,80 @@ export default function TodayScreen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workout?.id, synced, athleteId]);
+
+  const scheduledFor =
+    syncedView?.scheduledFor ??
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+  const [logCompleted, setLogCompleted] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetRpe, setSheetRpe] = useState("");
+  const [sheetFeedback, setSheetFeedback] = useState("");
+  const [logBusy, setLogBusy] = useState(false);
+  const [logError, setLogError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLogCompleted(false);
+    setLogError(null);
+    if (!synced || !supabase || !workout) return;
+    let cancelled = false;
+    supabase
+      .from("workout_logs")
+      .select("status")
+      .eq("workout_id", workout.id)
+      .eq("athlete_id", athleteId)
+      .eq("scheduled_for", scheduledFor)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setLogCompleted(data?.status === "completato");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workout?.id, synced, athleteId, scheduledFor]);
+
+  async function saveLog(completed: boolean) {
+    if (!workout) return;
+    setLogBusy(true);
+    setLogError(null);
+    if (synced && supabase) {
+      const rpe = sheetRpe.trim() === "" ? null : Number(sheetRpe.replace(",", "."));
+      const row: Record<string, unknown> = {
+        workout_id: workout.id,
+        athlete_id: athleteId,
+        scheduled_for: scheduledFor,
+        status: completed ? "completato" : "programmato",
+        completed_at: completed ? new Date().toISOString() : null
+      };
+      if (completed) {
+        row.session_rpe = rpe;
+        row.athlete_feedback = sheetFeedback.trim() || null;
+      }
+      const { error } = await supabase
+        .from("workout_logs")
+        .upsert(row, { onConflict: "workout_id,athlete_id,scheduled_for" });
+      if (error) {
+        setLogBusy(false);
+        setLogError("Salvataggio non riuscito. Riprova.");
+        return;
+      }
+    }
+    setLogBusy(false);
+    setLogCompleted(completed);
+    setSheetOpen(false);
+  }
+
+  function submitSheet() {
+    const rpe = sheetRpe.trim();
+    if (rpe !== "") {
+      const n = Number(rpe.replace(",", "."));
+      if (Number.isNaN(n) || n < 0 || n > 10) {
+        setLogError("L'RPE deve essere un numero tra 0 e 10.");
+        return;
+      }
+    }
+    saveLog(true);
+  }
 
   async function saveBlock(blockId: string, patch: Partial<BlockResult>) {
     const previous = results[blockId] ?? { completed: false, result: "" };
@@ -213,14 +291,75 @@ export default function TodayScreen() {
           ))
         ) : (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyStateText}>Nessun workout nel primo giorno di questa settimana.</Text>
+            <Text style={styles.emptyStateTitle}>Nessun allenamento in programma oggi</Text>
+            <Text style={styles.emptyStateText}>
+              {remote && !syncedView && syncLoaded
+                ? "Il tuo coach non ti ha ancora assegnato un programma."
+                : remote && !syncLoaded
+                  ? "Caricamento..."
+                  : "Non c'è nessun workout per questa giornata."}
+            </Text>
           </View>
         )}
 
-        <TouchableOpacity style={styles.complete} disabled={!workout}>
-          <Ionicons name="checkmark" size={19} color={colors.background} />
-          <Text style={styles.completeText}>Completa allenamento</Text>
-        </TouchableOpacity>
+        {workout ? (
+          logCompleted ? (
+            <View>
+              <View style={[styles.complete, styles.completeDone]}>
+                <Ionicons name="checkmark-circle" size={19} color={colors.primary} />
+                <Text style={[styles.completeText, { color: colors.primary }]}>Completato</Text>
+              </View>
+              {logError ? <Text style={styles.errorText}>{logError}</Text> : null}
+              <TouchableOpacity onPress={() => saveLog(false)} disabled={logBusy}>
+                <Text style={styles.undoText}>Annulla completamento</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.complete}
+              onPress={() => {
+                setLogError(null);
+                setSheetOpen(true);
+              }}
+            >
+              <Ionicons name="checkmark" size={19} color={colors.background} />
+              <Text style={styles.completeText}>Completa allenamento</Text>
+            </TouchableOpacity>
+          )
+        ) : null}
+
+        <Modal visible={sheetOpen} transparent animationType="slide" onRequestClose={() => setSheetOpen(false)}>
+          <View style={styles.backdrop}>
+            <View style={styles.sheet}>
+              <Text style={styles.sheetTitle}>Completa allenamento</Text>
+              <Text style={styles.instructionsLabel}>RPE della sessione (0-10, facoltativo)</Text>
+              <TextInput
+                style={styles.resultInput}
+                keyboardType="decimal-pad"
+                placeholder="Es. 7"
+                placeholderTextColor={colors.textMuted}
+                value={sheetRpe}
+                onChangeText={setSheetRpe}
+              />
+              <Text style={styles.instructionsLabel}>Feedback (facoltativo)</Text>
+              <TextInput
+                style={styles.resultInput}
+                placeholder="Come è andata?"
+                placeholderTextColor={colors.textMuted}
+                value={sheetFeedback}
+                onChangeText={setSheetFeedback}
+                multiline
+              />
+              {logError ? <Text style={[styles.errorText, { marginTop: 10 }]}>{logError}</Text> : null}
+              <TouchableOpacity style={[styles.complete, { marginTop: 16 }]} onPress={submitSheet} disabled={logBusy}>
+                <Text style={styles.completeText}>{logBusy ? "Salvataggio..." : "Conferma"}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setSheetOpen(false)}>
+                <Text style={styles.undoText}>Annulla</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
 
         {workout ? <WorkoutMedia workoutId={workout.id} /> : null}
       </ScrollView>
@@ -357,6 +496,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     marginBottom: spacing.md
   },
+  emptyStateTitle: { color: colors.text, fontSize: 15, fontWeight: "800", textAlign: "center", marginBottom: 6 },
+  completeDone: { backgroundColor: colors.primaryMuted, borderWidth: 1, borderColor: colors.primary },
+  undoText: { color: colors.textMuted, fontSize: 12, textAlign: "center", marginTop: 12 },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radii.lg,
+    borderTopRightRadius: radii.lg,
+    padding: spacing.lg,
+    paddingBottom: 36
+  },
+  sheetTitle: { color: colors.text, fontSize: 19, fontWeight: "800" },
   emptyStateText: { color: colors.textMuted, fontSize: 13, textAlign: "center" },
   coachNote: {
     backgroundColor: colors.primaryMuted,

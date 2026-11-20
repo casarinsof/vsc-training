@@ -3,6 +3,7 @@ import { supabase } from "./supabase";
 
 interface AssignmentRow {
   program_id: string;
+  starts_on: string;
 }
 
 interface ProgramRow {
@@ -41,6 +42,8 @@ export interface SyncedWorkoutView {
   programName: string;
   weekNumber: number;
   weekLabel: string;
+  /** Data (YYYY-MM-DD) del giorno mostrato, da starts_on + settimana/giorno. */
+  scheduledFor: string;
   weekNumbers: number[];
   workout: {
     id: string;
@@ -48,6 +51,12 @@ export interface SyncedWorkoutView {
     notes: string;
     blocks: WorkoutBlock[];
   } | null;
+}
+
+function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 export async function fetchAthleteWorkoutFromSupabase(
@@ -58,7 +67,7 @@ export async function fetchAthleteWorkoutFromSupabase(
 
   const { data: assignment, error: assignmentError } = await supabase
     .from("program_assignments")
-    .select("program_id")
+    .select("program_id,starts_on")
     .eq("athlete_id", athleteId)
     .eq("active", true)
     .order("created_at", { ascending: false })
@@ -68,6 +77,7 @@ export async function fetchAthleteWorkoutFromSupabase(
   if (assignmentError || !assignment) return null;
 
   const programId = assignment.program_id as string;
+  const startsOn = assignment.starts_on;
 
   const [{ data: program }, { data: weekRows }] = await Promise.all([
     supabase.from("programs").select("name").eq("id", programId).maybeSingle<ProgramRow>(),
@@ -102,6 +112,7 @@ export async function fetchAthleteWorkoutFromSupabase(
       programName: (program?.name as string) ?? "Programma",
       weekNumber: targetWeek,
       weekLabel: `Week ${targetWeek}`,
+      scheduledFor: addDays(startsOn, (targetWeek - 1) * 7),
       weekNumbers,
       workout: null
     };
@@ -128,6 +139,7 @@ export async function fetchAthleteWorkoutFromSupabase(
     programName: (program?.name as string) ?? "Programma",
     weekNumber: targetWeek,
     weekLabel: `Week ${targetWeek}`,
+    scheduledFor: addDays(startsOn, (targetWeek - 1) * 7),
     weekNumbers,
     workout: {
       id: workout.id as string,
