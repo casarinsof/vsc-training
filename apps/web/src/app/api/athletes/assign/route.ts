@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fail, guardCoach, uuidRe } from "@/lib/api-guard";
+import { fail, guardCoach, rpcFailure, uuidRe } from "@/lib/api-guard";
 import { isIsoDate } from "@/lib/athlete-types";
 
 export async function POST(request: Request) {
@@ -11,10 +11,9 @@ export async function POST(request: Request) {
     programId?: unknown;
     athleteIds?: unknown;
     startsOn?: unknown;
+    today?: unknown;
   } | null;
-  const programId = body?.programId;
-  const athleteIds = body?.athleteIds;
-  const startsOn = body?.startsOn;
+  const { programId, athleteIds, startsOn, today } = body ?? {};
 
   if (typeof programId !== "string" || !uuidRe.test(programId)) return fail("Programma non valido");
   if (
@@ -26,20 +25,17 @@ export async function POST(request: Request) {
     return fail("Seleziona almeno un atleta");
   }
   if (!isIsoDate(startsOn)) return fail("Data di inizio non valida");
+  if (!isIsoDate(today)) return fail("Data odierna non valida");
 
   const ids = Array.from(new Set(athleteIds as string[]));
-
   const { data: created, error } = await supabase.rpc("assign_program", {
     p_program_id: programId,
     p_athlete_ids: ids,
-    p_starts_on: startsOn
+    p_starts_on: startsOn,
+    p_today: today
   });
-  if (error) {
-    if (error.code === "P0002") return fail("Programma non trovato", 404);
-    if (error.code === "22023") return fail("Atleta non valido");
-    console.error("[assign] rpc failed:", error);
-    return fail("Assegnazione non riuscita", 500);
-  }
+  if (error) return rpcFailure(error, "assign");
 
-  return NextResponse.json({ ok: true, count: (created as unknown[] | null)?.length ?? 0 });
+  const count = Array.isArray(created) ? created.length : ids.length;
+  return NextResponse.json({ ok: true, count });
 }

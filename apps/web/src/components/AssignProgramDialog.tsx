@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { nextMondayIso, type AthleteOption, type ProgramOption } from "@/lib/athlete-types";
+import { isoDate, nextMondayIso, type AthleteOption, type ProgramOption } from "@/lib/athlete-types";
 
 interface Props {
   programs: ProgramOption[];
@@ -58,7 +58,7 @@ export function AssignProgramDialog({
       const response = await fetch("/api/athletes/assign", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ programId: program, athleteIds: selected, startsOn })
+        body: JSON.stringify({ programId: program, athleteIds: selected, startsOn, today: isoDate(new Date()) })
       });
       const body = (await response.json()) as { ok?: boolean; error?: string; count?: number };
       if (!response.ok || !body.ok) throw new Error(body.error ?? "Assegnazione non riuscita");
@@ -125,9 +125,14 @@ export function AssignProgramDialog({
             {replacing > 0 && (
               <p className="notice">
                 {replacing === 1 ? "Il programma attivo di un atleta" : `I programmi attivi di ${replacing} atleti`} verrà
-                concluso oggi.
+                concluso.
               </p>
             )}
+            <p className="muted assign-note">
+              Gli allenamenti del programma vengono copiati sul calendario dell’atleta: le modifiche fatte dopo al
+              programma non si propagano. Gli allenamenti futuri non ancora registrati del programma attuale verranno
+              sostituiti. Lo storico resta.
+            </p>
           </>
         )}
 

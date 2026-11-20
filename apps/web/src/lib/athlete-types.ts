@@ -16,7 +16,11 @@ export interface RosterAthlete {
   goal: string;
   status: AthleteStatus;
   programName: string | null;
+  /** Alias of lastCompletedAt (kept for existing components). */
   lastActivity: string | null;
+  lastCompletedAt: string | null;
+  nextDue: string | null;
+  compliance: { d7: number | null; d30: number | null; d90: number | null };
   /** 7 booleans, oldest to today */
   week: boolean[];
 }
@@ -105,4 +109,14 @@ export function initials(name: string): string {
       .map((part) => part[0]!.toUpperCase())
       .join("") || "?"
   );
+}
+
+/** Today's calendar date (YYYY-MM-DD) in Europe/Rome. */
+export function todayInRome(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Rome",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(now);
 }

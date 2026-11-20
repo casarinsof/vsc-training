@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AssignProgramDialog } from "@/components/AssignProgramDialog";
+import { BlockListEditor } from "@/components/BlockListEditor";
 import type { AthleteOption, ProgramOption } from "@/lib/athlete-types";
 import {
   ClipboardPaste,
@@ -9,7 +10,6 @@ import {
   Eraser,
   PanelLeftClose,
   PanelLeftOpen,
-  Play,
   Plus,
   UserPlus,
   Trash2,
@@ -19,9 +19,6 @@ import {
   addBlockToWorkout,
   addWorkoutToDay,
   athletes,
-  blockKindLabels,
-  blockLetter,
-  blockSummary,
   clearDay,
   countDayBlocks,
   countWeekBlocks,
@@ -32,8 +29,6 @@ import {
   dayNames,
   dayShortNames,
   duplicateWeek,
-  hasVideo,
-  isDirectVideo,
   isRestDay,
   moveBlock,
   nextWorkoutName,
@@ -41,11 +36,9 @@ import {
   removeBlockFromWorkout,
   removeWorkout,
   renumberWeeks,
-  toEmbedUrl,
   trainingPrograms,
   updateBlockInWorkout,
   updateWorkout,
-  type BlockKind,
   type ProgramWeek,
   type TrainingProgram,
   type Workout,
@@ -53,8 +46,6 @@ import {
 } from "@vsc-training/shared";
 
 type DragPayload = { workoutId: string; index: number };
-
-const blockKinds: BlockKind[] = ["single", "superset", "circuit"];
 
 interface ProgramEditorProps {
   initialPrograms?: TrainingProgram[];
@@ -568,193 +559,17 @@ function WorkoutCard({
         </button>
       )}
 
-      <ol className="block-list">
-        {workout.blocks.map((block, index) => (
-          <li key={block.id}>
-            <BlockCard
-              block={block}
-              letter={blockLetter(index)}
-              open={openBlockId === block.id}
-              dragging={dragging}
-              onToggle={() => onOpenBlock(openBlockId === block.id ? null : block.id)}
-              onDragStart={() => onDragStartBlock(index)}
-              onDrop={() => onDropAt(index)}
-              onUpdate={(changes) => onUpdateBlock(block.id, changes)}
-              onRemove={() => onRemoveBlock(block.id)}
-            />
-          </li>
-        ))}
-      </ol>
-
-      <button type="button" className="add-block" onClick={onAddBlock}>
-        <Plus size={14} /> Scrivi un blocco
-      </button>
+      <BlockListEditor
+        blocks={workout.blocks}
+        openBlockId={openBlockId}
+        onOpenBlock={onOpenBlock}
+        dragging={dragging}
+        onDragStartBlock={onDragStartBlock}
+        onDropAt={onDropAt}
+        onAddBlock={onAddBlock}
+        onUpdateBlock={onUpdateBlock}
+        onRemoveBlock={onRemoveBlock}
+      />
     </section>
-  );
-}
-
-interface BlockCardProps {
-  block: WorkoutBlock;
-  letter: string;
-  open: boolean;
-  dragging: boolean;
-  onToggle: () => void;
-  onDragStart: () => void;
-  onDrop: () => void;
-  onUpdate: (changes: Partial<WorkoutBlock>) => void;
-  onRemove: () => void;
-}
-
-function BlockCard({
-  block,
-  letter,
-  open,
-  dragging,
-  onToggle,
-  onDragStart,
-  onDrop,
-  onUpdate,
-  onRemove
-}: BlockCardProps) {
-  return (
-    <div className={`block${open ? " open" : ""}`}>
-      <div
-        className="block-head"
-        draggable
-        onDragStart={onDragStart}
-        onDragOver={(event) => {
-          if (dragging) event.preventDefault();
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onDrop();
-        }}
-        onClick={onToggle}
-      >
-        <span className="block-letter">{letter}</span>
-        <div className="block-head-text">
-          <strong>
-            {block.title || "Blocco senza titolo"}
-            {hasVideo(block) ? (
-              <em className="video-badge" title="Video dimostrativo">
-                <Play size={9} />
-              </em>
-            ) : null}
-          </strong>
-          <span>{blockSummary(block)}</span>
-        </div>
-        <button
-          type="button"
-          className="block-remove"
-          title="Rimuovi blocco"
-          onClick={(event) => {
-            event.stopPropagation();
-            onRemove();
-          }}
-        >
-          <X size={12} />
-        </button>
-      </div>
-
-      {open ? (
-        <div className="block-form">
-          <input
-            className="block-title"
-            value={block.title}
-            placeholder="TITOLO DEL BLOCCO"
-            onChange={(event) => onUpdate({ title: event.target.value })}
-          />
-
-          <div className="kind-chips">
-            {blockKinds.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className={block.kind === kind ? "active" : ""}
-                onClick={() => onUpdate({ kind })}
-              >
-                {blockKindLabels[kind]}
-              </button>
-            ))}
-          </div>
-
-          <textarea
-            className="block-instructions"
-            value={block.instructions}
-            placeholder={"Scrivi il workout come vuoi.\n\nFor time\n24/18 cal assault bike\n30-20-10 toes to bar\n\nTarget sub 12'"}
-            rows={10}
-            onChange={(event) => onUpdate({ instructions: event.target.value })}
-          />
-
-          <div className="block-extra">
-            <label>
-              RPE
-              <input
-                type="number"
-                min={1}
-                max={10}
-                value={block.rpe ?? ""}
-                placeholder="—"
-                onChange={(event) =>
-                  onUpdate({ rpe: event.target.value ? Number(event.target.value) : null })
-                }
-              />
-            </label>
-            <label>
-              Video dimostrativo
-              <input
-                value={block.videoUrl}
-                placeholder="Link YouTube, Vimeo o file .mp4"
-                onChange={(event) => onUpdate({ videoUrl: event.target.value })}
-              />
-            </label>
-            <label className="full">
-              Note private
-              <textarea
-                value={block.notes}
-                placeholder="Promemoria visibile solo a te…"
-                rows={2}
-                onChange={(event) => onUpdate({ notes: event.target.value })}
-              />
-            </label>
-          </div>
-
-          {hasVideo(block) ? <VideoPreview url={block.videoUrl} /> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** Mostra il video dimostrativo: embed per YouTube/Vimeo, player nativo per i file. */
-function VideoPreview({ url }: { url: string }) {
-  const embed = toEmbedUrl(url);
-
-  if (embed) {
-    return (
-      <div className="video-preview">
-        <iframe
-          src={embed}
-          title="Video dimostrativo"
-          allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture"
-          allowFullScreen
-        />
-      </div>
-    );
-  }
-
-  if (isDirectVideo(url)) {
-    return (
-      <div className="video-preview">
-        <video src={url.trim()} controls preload="metadata" />
-      </div>
-    );
-  }
-
-  return (
-    <a className="video-link" href={url.trim()} target="_blank" rel="noreferrer">
-      <Play size={12} /> Apri il video
-    </a>
   );
 }

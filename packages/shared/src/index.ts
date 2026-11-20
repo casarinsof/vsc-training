@@ -1,5 +1,6 @@
 export * from "./programs";
 export * from "./media";
+export * from "./calendar";
 
 export type AthleteStatus = "attivo" | "attenzione" | "in pausa";
 

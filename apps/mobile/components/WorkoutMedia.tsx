@@ -24,7 +24,11 @@ function timeLabel(iso: string): string {
 }
 
 /** Feed di commenti con allegati foto/video tra atleta e coach. */
-export function WorkoutMedia({ workoutId }: { workoutId: string }) {
+/**
+ * Feed locale (demo). Quando sarà collegato a Supabase, i commenti vanno inseriti in
+ * workout_comments con athlete_workout_id = id dell'allenamento (workout_id resta null).
+ */
+export function WorkoutMedia({ athleteWorkoutId }: { athleteWorkoutId: string }) {
   const [comments, setComments] = useState<WorkoutComment[]>(workoutComments);
   const [text, setText] = useState("");
   const [pending, setPending] = useState<MediaAttachment[]>([]);
@@ -72,7 +76,7 @@ export function WorkoutMedia({ workoutId }: { workoutId: string }) {
       ...current,
       {
         id: `c-${Date.now()}`,
-        workoutId,
+        workoutId: athleteWorkoutId,
         authorId: "a1",
         authorName: "Giulia Rossi",
         authorRole: "atleta",

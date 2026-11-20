@@ -251,17 +251,118 @@ a.roster-row:focus-visible{outline:2px solid var(--lime)}
 .feed small{color:var(--muted);font-size:11px;white-space:nowrap}
 .skeleton{border-radius:12px;background:linear-gradient(90deg,var(--surface),var(--raised),var(--surface));background-size:200% 100%;animation:shimmer 1.4s infinite}
 @keyframes shimmer{to{background-position:-200% 0}}
-@media(max-width:1050px){.roster-row{grid-template-columns:38px minmax(140px,1.4fr) minmax(110px,1fr) 90px 90px}.roster-row>:nth-child(4){display:none}}
 @media(max-width:640px){
   .page-header{flex-wrap:wrap;align-items:flex-start}
   .roster-head{display:none}
-  .roster-row{grid-template-columns:38px 1fr auto;grid-template-areas:"av name pill" "av prog prog" "av dots dots";row-gap:4px}
-  .roster-row>:nth-child(1){grid-area:av;align-self:start}
-  .roster-row>:nth-child(2){grid-area:name}
-  .roster-row>:nth-child(3){grid-area:prog}
-  .roster-row>:nth-child(4){display:none}
-  .roster-row>:nth-child(5){grid-area:dots}
-  .roster-row>:nth-child(6){grid-area:pill}
   .feed li{grid-template-columns:10px 1fr}
   .feed li small{grid-column:2}
 }
+
+/* ---------- Roster: aderenza e prossimo allenamento ---------- */
+.roster-row{grid-template-columns:38px minmax(160px,1.4fr) minmax(130px,.9fr) 78px 56px 56px minmax(110px,.8fr) 90px}
+.roster-head .num{text-align:right}
+.pct{text-align:right;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}
+.pct.good{color:#63e798}.pct.mid{color:#ffbc42}.pct.low{color:#ff8f8f}.pct.none{color:var(--muted);font-weight:500}
+.next-badge{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:4px 10px;background:var(--raised);border:1px solid var(--border);color:var(--text)}
+.next-badge.today{background:var(--lime);border-color:var(--lime);color:#0b0e0b}
+@media(max-width:1050px){.roster-row{grid-template-columns:38px minmax(140px,1.4fr) minmax(110px,1fr) 70px 50px 50px 90px}.roster-row>:nth-child(7){display:none}}
+@media(max-width:760px){
+  .roster-row{grid-template-columns:38px 1fr auto auto auto;grid-template-areas:none}
+  .roster-row>*{grid-area:auto!important}
+  .roster-row>:nth-child(3),.roster-row>:nth-child(7),.roster-row>:nth-child(8){display:none}
+  .roster-head{display:none}
+}
+
+/* ---------- Detail: programma attuale ---------- */
+.assignment-bar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px;padding:14px 18px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.assignment-bar .assignment-main{display:flex;flex-direction:column;gap:3px}
+.assignment-bar .eyebrow{margin:0}
+.assignment-bar .assignment-actions{display:flex;gap:8px}
+.assignment-bar .secondary-button{padding:9px 13px;font-size:13px}
+.assign-note{line-height:1.5}
+
+/* ---------- Calendario atleta ---------- */
+.calendar{padding:16px 16px 18px}
+.cal-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.cal-nav{display:flex;align-items:center;gap:8px}
+.cal-nav h2{margin:0 8px;font-size:18px;text-transform:capitalize;min-width:150px}
+.cal-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer}
+.cal-icon:hover{color:var(--lime);border-color:var(--lime)}
+.cal-bar-right{display:flex;align-items:center;gap:12px}
+.cal-clear{background:none;border:0;color:var(--muted);cursor:pointer;display:inline-flex;margin-left:6px;padding:2px}
+.cal-clear:hover{color:#ff8f8f}
+.cal-grid{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg)}
+.cal-dow,.cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-dow span{padding:8px 10px;font-size:10px;font-weight:800;letter-spacing:1.2px;color:var(--muted);background:var(--surface);border-bottom:1px solid var(--border)}
+.cal-day{position:relative;min-height:116px;padding:6px 6px 8px;border-right:1px solid rgba(40,51,41,.8);border-bottom:1px solid rgba(40,51,41,.8);display:flex;flex-direction:column;gap:5px;min-width:0}
+.cal-day:nth-child(7n){border-right:0}
+.cal-week:last-child .cal-day{border-bottom:0}
+.cal-day.out{background:rgba(17,22,18,.55)}
+.cal-day.out .cal-num,.cal-day.out .cal-card{opacity:.5}
+.cal-day.today{background:rgba(185,255,56,.05);box-shadow:inset 0 0 0 1px rgba(185,255,56,.55)}
+.cal-day.today .cal-num{background:var(--lime);color:#0b0e0b}
+.cal-day-head{display:flex;align-items:center;justify-content:space-between;min-height:24px}
+.cal-num{font-size:12px;font-weight:800;min-width:22px;height:22px;padding:0 5px;display:grid;place-items:center;border-radius:999px;color:var(--text)}
+.cal-tools{display:flex;gap:2px;opacity:0;transition:opacity .12s}
+.cal-day:hover .cal-tools,.cal-day:focus-within .cal-tools{opacity:1}
+@media(hover:none){.cal-tools{opacity:1}}
+.cal-tools button,.cal-card-tools button{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer;padding:0}
+.cal-tools button:hover:not(:disabled),.cal-card-tools button:hover{color:var(--lime);border-color:var(--lime)}
+.cal-tools button:disabled{opacity:.35;cursor:not-allowed}
+.cal-card-tools .danger:hover{color:#ff8f8f;border-color:#ff8f8f}
+.cal-tools button:focus-visible,.cal-card-main:focus-visible,.cal-card-tools button:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+.cal-menu{position:absolute;top:30px;right:6px;z-index:30;min-width:176px;display:flex;flex-direction:column;padding:5px;border:1px solid var(--border);border-radius:11px;background:linear-gradient(145deg,#1b261d,#121813);box-shadow:0 16px 32px rgba(0,0,0,.45)}
+.cal-menu button{display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;background:none;border-radius:7px;color:var(--text);font-size:12px;font-weight:700;cursor:pointer;text-align:left}
+.cal-menu button:hover,.cal-menu button:focus-visible{background:var(--raised);color:var(--lime);outline:none}
+.cal-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.cal-card{position:relative;border:1px solid var(--border);border-left:3px solid var(--muted);border-radius:8px;background:var(--raised)}
+.cal-card.completed{border-left-color:#63e798}.cal-card.missed{border-left-color:#ff8f8f}.cal-card.upcoming{border-left-color:#64a8ff}
+.cal-card-main{display:flex;flex-direction:column;gap:3px;width:100%;padding:6px 7px;background:none;border:0;border-radius:8px;color:var(--text);text-align:left;cursor:pointer}
+.cal-card-main:hover{background:rgba(185,255,56,.06)}
+.cal-card-main strong{font-size:11px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.cal-card-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:9px}
+.cal-card-meta em{font-style:normal;font-weight:800;letter-spacing:1px;color:var(--muted)}
+.cal-status{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:800;color:var(--muted)}
+.cal-status.completed{color:#63e798}.cal-status.missed{color:#ff8f8f}.cal-status.upcoming{color:#64a8ff}
+.cal-card-tools{position:absolute;top:3px;right:3px;display:flex;gap:2px;opacity:0;transition:opacity .12s}
+.cal-card:hover .cal-card-tools,.cal-card:focus-within .cal-card-tools{opacity:1}
+@media(hover:none){.cal-card-tools{position:static;opacity:1;padding:0 6px 5px;justify-content:flex-end}}
+@media(max-width:900px){.cal-day{min-height:92px}.cal-card-meta em{display:none}}
+@media(max-width:640px){.calendar{padding:10px}.cal-dow span{padding:6px 3px;text-align:center;font-size:9px}.cal-day{padding:3px}.cal-card-main strong{font-size:9px}.cal-card-meta .cal-status{font-size:0}.cal-card-meta .cal-status svg{width:11px;height:11px}}
+.danger-fill{background:#ff6b6b!important;color:#150909!important}
+
+/* ---------- Editor allenamento atleta ---------- */
+.workout-drawer{width:min(640px,100%);display:flex;flex-direction:column;gap:12px}
+.aw-heading{margin:0;font-size:22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.aw-note{align-self:flex-start}
+.aw-fields{display:grid;grid-template-columns:1fr 170px;gap:12px}
+.aw-wide{grid-column:1/-1}
+.aw-fields .text-input{height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 12px;font:inherit;font-size:13px}
+.aw-fields .text-area{border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:10px 12px;font:inherit;font-size:13px;resize:vertical}
+.aw-fields .text-input:focus,.aw-fields .text-area:focus{outline:none;border-color:var(--lime)}
+.aw-log{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:12px 14px}
+.aw-log h3,.aw-section{margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.aw-log dl{display:flex;gap:22px;margin:0;flex-wrap:wrap}
+.aw-log dt{font-size:10px;color:var(--muted)}.aw-log dd{margin:2px 0 0;font-size:13px;font-weight:700}
+.aw-feedback{margin:8px 0 0;font-size:13px;line-height:1.5}
+.aw-blocks .block-list{margin-bottom:8px}
+.aw-blocks .block-head{cursor:pointer}
+.aw-blocks .block-remove:disabled{opacity:.3;cursor:default}
+.block-result{margin:4px 0 2px 26px;padding:7px 10px;border-radius:8px;border:1px dashed var(--border);font-size:12px}
+.block-result.done{border-color:rgba(99,231,152,.5);background:rgba(99,231,152,.07)}
+.block-result strong{display:flex;align-items:center;gap:5px;font-size:10px;letter-spacing:.5px;color:#63e798}
+.block-result:not(.done) strong{color:#ffbc42}
+.block-result em{margin-left:auto;font-style:normal;font-weight:500;color:var(--muted)}
+.block-result p{margin:4px 0 0;white-space:pre-wrap;line-height:1.5}
+.aw-actions{position:sticky;bottom:-22px;margin-top:auto;padding:12px 0 4px;background:linear-gradient(transparent,var(--bg) 30%);align-items:center}
+.aw-date{margin-right:auto;text-transform:capitalize}
+@media(max-width:560px){.aw-fields{grid-template-columns:1fr}}
+
+/* ---------- Libreria ---------- */
+.library-modal{width:min(560px,100%)}
+.lib-program h3{margin:0 0 6px;font-size:13px}
+.lib-program ul{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:4px}
+.lib-program li button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;text-align:left}
+.lib-program li button:hover:not(:disabled){border-color:var(--lime)}
+.lib-program li small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.lib-program li em{font-style:normal;font-size:11px;color:var(--muted)}

@@ -7,9 +7,15 @@ declare
   elena_id   uuid := '00000000-0000-0000-0000-0000000000a1';
   marco_id   uuid := '00000000-0000-0000-0000-0000000000a2';
   program_id uuid := '00000000-0000-0000-0000-0000000000b1';
-  w1 uuid := gen_random_uuid();
-  w2 uuid := gen_random_uuid();
-  w3 uuid := gen_random_uuid();
+  program2_id uuid := '00000000-0000-0000-0000-0000000000b2';
+  v_start date := date_trunc('week', current_date)::date - 14;
+  v_assign uuid;
+  v_w uuid;
+  v_wk int;
+  v_day int;
+  v_i int;
+  v_extra uuid;
+  r record;
   u record;
 begin
   for u in
@@ -47,25 +53,116 @@ begin
     (coach_id, elena_id, 'attivo', 'Forza', current_date - 30),
     (coach_id, marco_id, 'attivo', 'Ricomposizione corporea', current_date - 10);
 
-  insert into public.programs (id, coach_id, name, description, duration_weeks)
-  values (program_id, coach_id, 'Forza base', 'Programma di prova per lo sviluppo locale', 2);
+  insert into public.programs (id, coach_id, name, description, duration_weeks) values
+    (program_id, coach_id, 'Forza base', 'Forza e condizionamento, 3 sedute a settimana (Lun/Mer/Ven)', 5),
+    (program2_id, coach_id, 'Richiamo 2 settimane', 'Programma breve per provare l''assegnazione', 2);
 
   insert into public.program_weeks (program_id, week_number, label) values
-    (program_id, 1, 'Settimana di adattamento'),
-    (program_id, 2, 'Carico');
+    (program_id, 1, 'Adattamento'),
+    (program_id, 2, 'Accumulo'),
+    (program_id, 3, 'Carico'),
+    (program_id, 4, 'Intensificazione'),
+    (program_id, 5, 'Scarico'),
+    (program2_id, 1, 'Richiamo'),
+    (program2_id, 2, 'Richiamo +');
 
-  insert into public.workouts (id, program_id, title, week_number, day_number, sort_order) values
-    (w1, program_id, 'Lower Body', 1, 1, 0),
-    (w2, program_id, 'Upper Body', 1, 3, 0),
-    (w3, program_id, 'Full Body', 1, 5, 0);
+  -- Forza base: 5 settimane x 3 giorni (1 = Lun, 3 = Mer, 5 = Ven).
+  for v_wk in 1..5 loop
+    for v_day in select unnest(array[1,3,5]) loop
+      v_w := gen_random_uuid();
+      insert into public.workouts (id, program_id, title, week_number, day_number, sort_order)
+      values (v_w, program_id,
+        case v_day when 1 then 'Lower Body' when 3 then 'Upper Body' else 'Full Body + Conditioning' end,
+        v_wk, v_day, 0);
 
-  insert into public.workout_blocks (workout_id, position, title, kind, instructions, rpe, video_url) values
-    (w1, 0, 'Back Squat', 'single', E'5x5 @ 70%\nRecupero 2''', 7, 'https://www.youtube.com/watch?v=ultWZbUMPL8'),
-    (w1, 1, 'Affondi + Plank', 'superset', E'3x10 per gamba\n3x40"', 8, null),
-    (w2, 0, 'Panca piana', 'single', E'4x6\nRecupero 2''30"', 8, null),
-    (w2, 1, 'Circuito spalle', 'circuit', E'3 giri:\n12 alzate laterali\n10 face pull\n15 push-up', null, null),
-    (w3, 0, 'Stacco da terra', 'single', E'5x3 @ 75%', 8, null);
+      if v_day = 1 then
+        insert into public.workout_blocks (workout_id, position, title, kind, instructions, rpe, video_url) values
+          (v_w, 0, 'Back Squat', 'single', format(E'5x5 @ %s%%\nRecupero 2''', 65 + v_wk * 3), 7, 'https://www.youtube.com/watch?v=ultWZbUMPL8'),
+          (v_w, 1, 'Stacco rumeno', 'single', format(E'4x8 @ %s%%\nRecupero 2''', 55 + v_wk * 2), 7, null),
+          (v_w, 2, 'Affondi + Plank', 'superset', E'3x10 per gamba\n3x40"', 8, null),
+          (v_w, 3, 'Calf raise', 'single', E'3x15\nRecupero 60"', null, null);
+      elsif v_day = 3 then
+        insert into public.workout_blocks (workout_id, position, title, kind, instructions, rpe) values
+          (v_w, 0, 'Panca piana', 'single', format(E'4x6 @ %s%%\nRecupero 2''30"', 65 + v_wk * 3), 8),
+          (v_w, 1, 'Trazioni assistite', 'single', E'4x6-8\nRecupero 2''', 8),
+          (v_w, 2, 'Circuito spalle', 'circuit', E'3 giri:\n12 alzate laterali\n10 face pull\n15 push-up', null);
+      else
+        insert into public.workout_blocks (workout_id, position, title, kind, instructions, rpe) values
+          (v_w, 0, 'Stacco da terra', 'single', format(E'5x3 @ %s%%', 70 + v_wk * 2), 8),
+          (v_w, 1, 'Push press', 'single', E'4x5\nRecupero 2''', 7),
+          (v_w, 2, 'Kettlebell swing + Burpees', 'superset', E'4 giri:\n15 swing\n8 burpees\nRecupero 90" tra i giri', 8),
+          (v_w, 3, 'Defaticamento', 'single', E'8'' bici facile + mobilità anche', null);
+      end if;
+    end loop;
+  end loop;
 
-  insert into public.program_assignments (program_id, athlete_id, starts_on, active) values
-    (program_id, elena_id, date_trunc('week', current_date)::date, true);
+  -- Programma breve: 2 settimane x 2 giorni.
+  for v_wk in 1..2 loop
+    for v_day in select unnest(array[2,4]) loop
+      v_w := gen_random_uuid();
+      insert into public.workouts (id, program_id, title, week_number, day_number, sort_order)
+      values (v_w, program2_id, case v_day when 2 then 'Richiamo gambe' else 'Richiamo spinta/tirata' end, v_wk, v_day, 0);
+      insert into public.workout_blocks (workout_id, position, title, kind, instructions, rpe) values
+        (v_w, 0, 'Goblet squat', 'single', E'3x12\nRecupero 90"', 6),
+        (v_w, 1, 'Rematore manubrio', 'single', E'3x10 per lato', 7);
+    end loop;
+  end loop;
+
+  -- Elena: assegnazione di Forza base, iniziata 2 settimane fa (lunedì).
+  insert into public.program_assignments (program_id, athlete_id, starts_on, active)
+  values (program_id, elena_id, v_start, true) returning id into v_assign;
+  perform public._materialize_assignment(v_assign);
+
+  -- Settimana 1: tutto completato.
+  -- Settimana 2: Lun completato, Mer saltato (nulla), Ven parziale (primo blocco fatto, non completato).
+  -- Settimana corrente: Lun completato; il resto resta com'è (passati = saltati, oggi/futuri = in programma).
+  for r in
+    select aw.id, aw.scheduled_on, (aw.scheduled_on - v_start) as off
+    from public.athlete_workouts aw
+    where aw.athlete_id = elena_id and aw.assignment_id = v_assign
+    order by aw.scheduled_on
+  loop
+    if r.off < 7 or r.off = 7 or r.off = 14 then
+      if r.scheduled_on < current_date then
+        update public.athlete_workout_blocks
+        set result = case position
+              when 0 then E'Tutte le serie completate.\n+2,5 kg sull''ultima serie.'
+              when 1 then 'Ok, buon controllo.'
+              else 'Fatto.' end,
+            completed = true,
+            result_at = r.scheduled_on + time '18:30'
+        where athlete_workout_id = r.id;
+        update public.athlete_workouts
+        set started_at = r.scheduled_on + time '18:00',
+            completed_at = r.scheduled_on + time '19:05',
+            session_rpe = 6.5 + (r.off % 3),
+            athlete_feedback = case r.off % 3
+              when 0 then 'Gambe pesanti ma sensazioni buone.'
+              when 1 then 'Seduta fluida, ho chiuso con energia.'
+              else 'Un po'' stanca, recuperi allungati.' end,
+            duration_minutes = 55 + (r.off % 3) * 5
+        where id = r.id;
+      end if;
+    elsif r.off = 11 then
+      update public.athlete_workout_blocks
+      set result = 'Fatto 4x8 @ 60 kg.', completed = true, result_at = r.scheduled_on + time '18:20'
+      where athlete_workout_id = r.id and position = 0;
+      update public.athlete_workouts set started_at = r.scheduled_on + time '18:00' where id = r.id;
+    end if;
+  end loop;
+
+  -- Allenamento extra del coach (senza assegnazione) nello stesso giorno di domani... e oggi.
+  insert into public.athlete_workouts (athlete_id, coach_id, scheduled_on, position, title, description)
+  values (elena_id, coach_id, current_date + 1, 1, 'Mobilità e core', 'Sessione extra di recupero attivo')
+  returning id into v_extra;
+  insert into public.athlete_workout_blocks (athlete_workout_id, position, title, kind, instructions) values
+    (v_extra, 0, 'Mobilità anche e spalle', 'circuit', E'2 giri:\n10 cat-cow\n8 world greatest stretch\n10 band pull apart'),
+    (v_extra, 1, 'Core', 'superset', E'3 giri:\n30" dead bug\n30" side plank per lato');
+
+  -- Secondo allenamento nello stesso giorno (oggi), position 1.
+  insert into public.athlete_workouts (athlete_id, coach_id, scheduled_on, position, title, description)
+  values (elena_id, coach_id, current_date, 1, 'Corsa facile', 'Da fare in aggiunta alla seduta di forza')
+  returning id into v_extra;
+  insert into public.athlete_workout_blocks (athlete_workout_id, position, title, kind, instructions, rpe) values
+    (v_extra, 0, 'Corsa continua', 'single', E'30'' a ritmo conversazionale\nFC zona 2', 4);
 end $$;

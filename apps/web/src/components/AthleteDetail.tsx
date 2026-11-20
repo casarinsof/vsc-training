@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, CalendarDays, ChevronLeft, Dumbbell, Repeat, XCircle } from "lucide-react";
+import { Activity, CalendarDays, ChevronLeft, Repeat, XCircle } from "lucide-react";
 import { Avatar } from "@/components/AthletesRoster";
+import { AthleteCalendar } from "@/components/AthleteCalendar";
 import { AssignProgramDialog } from "@/components/AssignProgramDialog";
 import type { AthleteDetailData } from "@/lib/athlete-repository";
 import {
@@ -12,6 +13,7 @@ import {
   currentWeek,
   editableStatuses,
   formatDate,
+  isoDate,
   relativeTime,
   type AthleteStatus
 } from "@/lib/athlete-types";
@@ -33,8 +35,7 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
   const [savedGoal, setSavedGoal] = useState(athlete.goal);
   const [status, setStatus] = useState<AthleteStatus>(athlete.status);
   const [assigning, setAssigning] = useState(false);
-  const [editingDate, setEditingDate] = useState(false);
-  const [date, setDate] = useState(athlete.assignment?.startsOn ?? "");
+  const [calendarKey, setCalendarKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
@@ -44,6 +45,7 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
     try {
       await action();
       setMessage({ type: "ok", text: okText });
+      setCalendarKey((k) => k + 1);
       router.refresh();
     } catch (error) {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Operazione non riuscita" });
@@ -120,7 +122,7 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
 
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "programma"} className={tab === "programma" ? "active" : ""} onClick={() => setTab("programma")}>
-          <Dumbbell size={15} /> Programma
+          <CalendarDays size={15} /> Calendario
         </button>
         <button role="tab" aria-selected={tab === "attivita"} className={tab === "attivita" ? "active" : ""} onClick={() => setTab("attivita")}>
           <Activity size={15} /> Attività
@@ -128,71 +130,57 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
       </div>
 
       {tab === "programma" && (
-        <section className="panel">
-          {a ? (
-            <div className="assignment">
+        <>
+          <section className="assignment-bar">
+            {a ? (
               <div className="assignment-main">
-                <p className="eyebrow">PROGRAMMA ATTIVO</p>
-                <h2>{a.programName}</h2>
-                <dl>
-                  <div><dt>Inizio</dt><dd>{formatDate(a.startsOn)}</dd></div>
-                  <div>
-                    <dt>Settimana</dt>
-                    <dd>
-                      {week === 0
-                        ? "Non ancora iniziato"
-                        : a.durationWeeks
-                          ? week > a.durationWeeks
-                            ? `Concluso (${a.durationWeeks} sett.)`
-                            : `${week} di ${a.durationWeeks}`
-                          : `${week}`}
-                    </dd>
-                  </div>
-                </dl>
-                {editingDate ? (
-                  <div className="inline-form">
-                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Nuova data di inizio" />
-                    <button
-                      className="primary-button"
-                      disabled={busy || !date}
-                      onClick={() =>
-                        run(async () => {
-                          await send(`/api/athletes/${athlete.id}/assignment`, "PATCH", { startsOn: date });
-                          setEditingDate(false);
-                        }, "Data di inizio aggiornata")
-                      }
-                    >
-                      Salva
-                    </button>
-                    <button className="secondary-button" onClick={() => setEditingDate(false)}>Annulla</button>
-                  </div>
-                ) : null}
+                <p className="eyebrow">PROGRAMMA ATTUALE</p>
+                <strong>{a.programName}</strong>
+                <span className="muted">
+                  Dal {formatDate(a.startsOn)} ·{" "}
+                  {week === 0
+                    ? "non ancora iniziato"
+                    : a.durationWeeks
+                      ? week > a.durationWeeks
+                        ? `concluso (${a.durationWeeks} sett.)`
+                        : `settimana ${week} di ${a.durationWeeks}`
+                      : `settimana ${week}`}
+                </span>
               </div>
-              <div className="assignment-actions">
-                <button className="secondary-button" onClick={() => setAssigning(true)}><Repeat size={15} /> Cambia programma</button>
-                <button className="secondary-button" onClick={() => setEditingDate(true)}><CalendarDays size={15} /> Cambia data</button>
+            ) : (
+              <div className="assignment-main">
+                <p className="eyebrow">PROGRAMMA ATTUALE</p>
+                <span className="muted">Nessun programma assegnato. Puoi comunque aggiungere allenamenti al calendario.</span>
+              </div>
+            )}
+            <div className="assignment-actions">
+              <button className="secondary-button" onClick={() => setAssigning(true)}>
+                <Repeat size={15} /> {a ? "Cambia programma" : "Assegna programma"}
+              </button>
+              {a ? (
                 <button
                   className="secondary-button danger"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm("Concludere il programma di questo atleta da oggi?")) {
-                      run(() => send(`/api/athletes/${athlete.id}/assignment`, "DELETE"), "Programma concluso");
+                    if (
+                      window.confirm(
+                        "Concludere il programma di questo atleta da oggi? Gli allenamenti futuri non ancora registrati del programma verranno rimossi."
+                      )
+                    ) {
+                      run(
+                        () => send(`/api/athletes/${athlete.id}/assignment?today=${isoDate(new Date())}`, "DELETE"),
+                        "Programma concluso"
+                      );
                     }
                   }}
                 >
                   <XCircle size={15} /> Concludi
                 </button>
-              </div>
+              ) : null}
             </div>
-          ) : (
-            <div className="inline-empty">
-              <Dumbbell size={34} />
-              <h3>Nessun programma assegnato</h3>
-              <p>Assegna un programma per far comparire gli allenamenti nell’app di {athlete.name.split(" ")[0]}.</p>
-              <button className="primary-button" onClick={() => setAssigning(true)}>Assegna programma</button>
-            </div>
-          )}
-        </section>
+          </section>
+          <AthleteCalendar key={calendarKey} athleteId={athlete.id} athleteName={athlete.name} />
+        </>
       )}
 
       {tab === "attivita" && (
@@ -232,7 +220,10 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
           lockAthlete
           programId={a?.programId}
           onClose={() => setAssigning(false)}
-          onDone={(text) => setMessage({ type: "ok", text })}
+          onDone={(text) => {
+            setMessage({ type: "ok", text });
+            setCalendarKey((k) => k + 1);
+          }}
         />
       )}
     </>

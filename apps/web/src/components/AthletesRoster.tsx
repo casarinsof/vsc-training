@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MailPlus, Search, Users, X } from "lucide-react";
 import { AthletesInvitePanel, type AthleteInviteItem } from "@/components/AthletesInvitePanel";
+import { addDays, isoDate } from "@vsc-training/shared";
 import {
   athleteStatusLabels,
+  formatDate,
   initials,
   relativeTime,
   type AthleteStatus,
@@ -45,6 +47,22 @@ export function Avatar({ name, url }: { name: string; url: string | null }) {
   );
 }
 
+function Pct({ value, label }: { value: number | null; label: string }) {
+  const tone = value === null ? "none" : value >= 80 ? "good" : value >= 50 ? "mid" : "low";
+  return (
+    <span className={`pct ${tone}`} title={`Aderenza ${label}`} aria-label={`Aderenza ${label}: ${value === null ? "nessun dato" : `${value}%`}`}>
+      {value === null ? "—" : `${value}%`}
+    </span>
+  );
+}
+
+function NextBadge({ date, today }: { date: string | null; today: string }) {
+  if (!date) return <span className="dim">—</span>;
+  if (!today) return <span className="next-badge">{formatDate(date)}</span>;
+  const label = date === today ? "Oggi" : date === addDays(today, 1) ? "Domani" : formatDate(date);
+  return <span className={`next-badge${date === today ? " today" : ""}`}>{label}</span>;
+}
+
 export function AthletesRoster({
   athletes,
   invites,
@@ -58,6 +76,8 @@ export function AthletesRoster({
   const [filter, setFilter] = useState<"tutti" | AthleteStatus>("tutti");
   const [drawer, setDrawerState] = useState(false);
   const router = useRouter();
+  const [today, setToday] = useState("");
+  useEffect(() => setToday(isoDate(new Date())), []);
   const setDrawer = (open: boolean) => {
     setDrawerState(open);
     if (!open) router.refresh();
@@ -135,9 +155,11 @@ export function AthletesRoster({
             <div className="roster-row roster-head" aria-hidden="true">
               <span />
               <span>Atleta</span>
-              <span>Programma</span>
-              <span>Ultima attività</span>
-              <span>Ultimi 7 giorni</span>
+              <span>Prossimo allenamento</span>
+              <span className="num">Aderenza 7g</span>
+              <span className="num">30g</span>
+              <span className="num">90g</span>
+              <span>Ultimo completato</span>
               <span>Stato</span>
             </div>
             {visible.map((a) => (
@@ -147,9 +169,13 @@ export function AthletesRoster({
                   <strong>{a.name}</strong>
                   <small>{a.goal || "Obiettivo non indicato"}</small>
                 </span>
-                <span className={a.programName ? "cell" : "cell dim"}>{a.programName ?? "Nessun programma"}</span>
-                <span className="cell dim">{relativeTime(a.lastActivity)}</span>
-                <WeekDots week={a.week} />
+                <span className="cell">
+                  <NextBadge date={a.nextDue} today={today} />
+                </span>
+                <Pct value={a.compliance.d7} label="7 giorni" />
+                <Pct value={a.compliance.d30} label="30 giorni" />
+                <Pct value={a.compliance.d90} label="90 giorni" />
+                <span className="cell dim">{a.lastCompletedAt ? relativeTime(a.lastCompletedAt) : "—"}</span>
                 <span className={`pill ${a.status}`}>{athleteStatusLabels[a.status]}</span>
               </Link>
             ))}

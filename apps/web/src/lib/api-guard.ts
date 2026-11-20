@@ -17,3 +17,13 @@ export function fail(error: string, status = 400) {
 }
 
 export const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Map a Postgres/PostgREST error to an HTTP response (28000→401, P0002→404, 22023→400, 42501→403, else 500). */
+export function rpcFailure(error: { code?: string; message?: string }, context: string) {
+  if (error.code === "P0002") return fail("Elemento non trovato", 404);
+  if (error.code === "22023") return fail("Richiesta non valida", 400);
+  if (error.code === "28000") return fail("Non autenticato", 401);
+  if (error.code === "42501") return fail("Operazione non consentita", 403);
+  console.error(`[${context}] failed:`, error);
+  return fail("Operazione non riuscita", 500);
+}
