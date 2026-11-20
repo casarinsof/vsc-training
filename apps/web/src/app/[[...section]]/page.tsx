@@ -1,7 +1,9 @@
-import { athletes } from "@vsc-training/shared";
 import type { AthleteInviteItem } from "@/components/AthletesInvitePanel";
 import { AthleteDetail } from "@/components/AthleteDetail";
+import { AgendaView } from "@/components/AgendaView";
 import { AthletesRoster } from "@/components/AthletesRoster";
+import { DashboardView } from "@/components/DashboardView";
+import { loadDashboard, type DashboardData } from "@/lib/dashboard-repository";
 import {
   loadAssignmentOptions,
   loadAthleteDetail,
@@ -10,14 +12,14 @@ import {
   type AthleteDetailData
 } from "@/lib/athlete-repository";
 import { uuidRe } from "@/lib/api-guard";
-import type { AthleteOption, ProgramOption, RosterAthlete } from "@/lib/athlete-types";
+import { todayInRome, type AthleteOption, type ProgramOption, type RosterAthlete } from "@/lib/athlete-types";
 import { CoachShell } from "@/components/CoachShell";
 import { CoachProfileSettings } from "@/components/CoachProfileSettings";
 import { ProgramEditor } from "@/components/ProgramEditor";
 import { hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
 import { requireCoach } from "@/lib/require-coach";
 import { loadProgramsForEditor } from "@/lib/program-repository";
-import { BarChart3, ChevronRight, Dumbbell, Plus, TrendingUp } from "lucide-react";
+import { Dumbbell, Plus } from "lucide-react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
@@ -30,51 +32,6 @@ const sectionData: Record<string, { title: string; description: string }> = {
   impostazioni: { title: "Impostazioni", description: "Personalizza account, team e preferenze di VSC Training." }
 };
 
-function Dashboard() {
-  return (
-    <>
-      <header className="page-header">
-        <div><p className="eyebrow">LUNEDÌ, 7 SETTEMBRE</p><h1>Bentornato, Coach.</h1><p>La tua squadra è sulla buona strada. Ecco cosa succede oggi.</p></div>
-        <button className="primary-button"><Plus size={18} /> Crea programma</button>
-      </header>
-      <section className="metrics">
-        <article><span>ATLETI ATTIVI</span><strong>24</strong><small className="positive"><TrendingUp size={14} /> +3 questo mese</small></article>
-        <article><span>ALLENAMENTI OGGI</span><strong>18</strong><small>12 già completati</small></article>
-        <article><span>ADERENZA MEDIA</span><strong>88%</strong><small className="positive"><TrendingUp size={14} /> +4,2%</small></article>
-        <article><span>DA CONTROLLARE</span><strong>5</strong><small>Feedback e check-in</small></article>
-      </section>
-      <div className="dashboard-grid">
-        <section className="panel athletes-panel">
-          <div className="panel-title"><div><h2>Panoramica atleti</h2><p>Attività e aderenza della squadra</p></div><Link href="/atleti">Vedi tutti <ChevronRight size={16} /></Link></div>
-          <div className="athlete-list">
-            {athletes.map((athlete) => (
-              <div className="athlete-row" key={athlete.id}>
-                <span className="avatar">{athlete.initials}</span>
-                <div className="athlete-name"><strong>{athlete.name}</strong><small>{athlete.goal}</small></div>
-                <div className="progress"><span><i style={{ width: `${athlete.adherence}%` }} /></span><small>{athlete.adherence}%</small></div>
-                <span className={`status ${athlete.status}`}>{athlete.status}</span>
-                <small className="next">{athlete.nextWorkout}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-        <aside className="side-stack">
-          <section className="panel activity">
-            <div className="panel-title"><div><h2>Attività recente</h2><p>Ultimi aggiornamenti</p></div></div>
-            <div><i className="activity-dot done" /><p><strong>Elena ha completato</strong><br />Upper Body Power · 52 min</p><small>12 min fa</small></div>
-            <div><i className="activity-dot message" /><p><strong>Nuovo feedback da Marco</strong><br />“Carico impegnativo ma gestibile”</p><small>34 min fa</small></div>
-            <div><i className="activity-dot record" /><p><strong>Nuovo record personale</strong><br />Giulia · Squat 92,5 kg</p><small>1 ora fa</small></div>
-          </section>
-          <section className="panel weekly">
-            <div className="panel-title"><div><h2>Volume settimanale</h2><p>Allenamenti completati</p></div><BarChart3 size={20} /></div>
-            <div className="bars">{[48, 70, 55, 90, 78, 35, 18].map((height, index) => <span key={index}><i style={{ height: `${height}%` }} /><small>{["L", "M", "M", "G", "V", "S", "D"][index]}</small></span>)}</div>
-          </section>
-        </aside>
-      </div>
-    </>
-  );
-}
-
 function GenericSection({ section }: { section: string }) {
   const content = sectionData[section] ?? sectionData.atleti;
   return (
@@ -85,14 +42,22 @@ function GenericSection({ section }: { section: string }) {
   );
 }
 
-export default async function Page({ params }: { params: Promise<{ section?: string[] }> }) {
+export default async function Page({
+  params,
+  searchParams
+}: {
+  params: Promise<{ section?: string[] }>;
+  searchParams: Promise<{ data?: string }>;
+}) {
   const segments = (await params).section ?? [];
+  const initialDate = (await searchParams).data;
   const route = segments[0] ?? "dashboard";
   const athleteId = route === "atleti" ? segments[1] : undefined;
   let roster: RosterAthlete[] = [];
   let rosterError = false;
   let detail: AthleteDetailData | null = null;
   let detailError = false;
+  let dashboard: DashboardData | null = null;
   let assignOptions: { programs: ProgramOption[]; athletes: AthleteOption[] } | undefined;
   let initialPrograms = undefined;
   let programAthletes: Record<string, Array<{ id: string; name: string }>> | undefined;
@@ -128,6 +93,14 @@ export default async function Page({ params }: { params: Promise<{ section?: str
         .maybeSingle<{ full_name: string; avatar_url: string | null }>();
       if (profile?.full_name) coachName = profile.full_name;
       if (profile?.avatar_url) coachAvatarUrl = profile.avatar_url;
+
+      if (route === "dashboard") {
+        try {
+          dashboard = await loadDashboard(supabase, user.id, todayInRome());
+        } catch (error) {
+          console.error("[dashboard] load failed:", error);
+        }
+      }
 
       if (route === "atleti" && athleteId) {
         if (uuidRe.test(athleteId)) {
@@ -176,11 +149,12 @@ export default async function Page({ params }: { params: Promise<{ section?: str
       coachEmail={coachEmail}
       coachAvatarUrl={coachAvatarUrl}
     >
-      {route === "dashboard" && <Dashboard />}
+      {route === "dashboard" && <DashboardView data={dashboard} coachName={coachName} />}
+      {route === "calendario" && <AgendaView />}
       {route === "atleti" && !athleteId && (
         <AthletesRoster athletes={roster} invites={initialInvites} loadError={rosterError} />
       )}
-      {route === "atleti" && athleteId && detail && <AthleteDetail athlete={detail} />}
+      {route === "atleti" && athleteId && detail && <AthleteDetail athlete={detail} initialDate={/^\d{4}-\d{2}-\d{2}$/.test(initialDate ?? "") ? initialDate : undefined} />}
       {route === "atleti" && athleteId && !detail && (
         <section className="panel empty-state">
           <Dumbbell size={42} />
@@ -208,7 +182,7 @@ export default async function Page({ params }: { params: Promise<{ section?: str
           />
         </>
       )}
-      {route !== "dashboard" && route !== "programmi" && route !== "impostazioni" && route !== "atleti" && (
+      {route !== "dashboard" && route !== "calendario" && route !== "programmi" && route !== "impostazioni" && route !== "atleti" && (
         <GenericSection section={route} />
       )}
     </CoachShell>

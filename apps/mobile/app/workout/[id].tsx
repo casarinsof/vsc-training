@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radii, spacing } from "@vsc-training/design-tokens";
 import {
-  blockKindLabels,
   blockLetter,
   isoDate,
   parseIso,
@@ -138,10 +137,10 @@ export default function WorkoutDetailScreen() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             <Text style={styles.title}>{workout.title || "Allenamento"}</Text>
-            {workout.description ? (
-              <View style={styles.note}>
-                <Text style={styles.noteLabel}>NOTA DEL COACH</Text>
-                <Text style={styles.noteText}>{workout.description}</Text>
+            {workout.description.trim() ? (
+              <View style={styles.intro}>
+                <Text style={styles.introLabel}>Indicazioni del coach</Text>
+                <Text style={styles.introText}>{workout.description}</Text>
               </View>
             ) : null}
 
@@ -245,9 +244,6 @@ function BlockCard({
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
-        <View style={styles.kindBadge}>
-          <Text style={styles.kindText}>{blockKindLabels[block.kind]}</Text>
-        </View>
         <Text style={styles.cardLetter}>{letter}</Text>
         <TouchableOpacity
           onPress={() => save(text, !block.completed)}
@@ -265,17 +261,10 @@ function BlockCard({
             <Text style={styles.instructions}>{block.instructions}</Text>
           </>
         ) : null}
-        {block.notes ? <Text style={styles.notes}>{block.notes}</Text> : null}
-        {block.rpe !== null ? (
-          <View style={styles.rpe}>
-            <Ionicons name="speedometer-outline" size={13} color={colors.primary} />
-            <Text style={styles.rpeText}>RPE target {block.rpe}</Text>
-          </View>
-        ) : null}
         {block.videoUrl ? (
           <TouchableOpacity style={styles.video} onPress={() => Linking.openURL(block.videoUrl as string)}>
             <Ionicons name="play-circle-outline" size={17} color={colors.primary} />
-            <Text style={styles.videoText}>Guarda il video dimostrativo</Text>
+            <Text style={styles.videoText}>Video</Text>
           </TouchableOpacity>
         ) : null}
         <Text style={styles.label}>Risultato</Text>
@@ -310,9 +299,9 @@ const styles = StyleSheet.create({
   topTitle: { color: colors.text, fontSize: 16, fontWeight: "800" },
   scroll: { padding: spacing.md, paddingBottom: 48 },
   title: { color: colors.text, fontSize: 26, fontWeight: "800", marginBottom: spacing.md },
-  note: { backgroundColor: colors.primaryMuted, borderRadius: radii.md, padding: spacing.md, marginBottom: spacing.md },
-  noteLabel: { color: colors.primaryBright, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
-  noteText: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  intro: { marginBottom: spacing.md },
+  introLabel: { color: colors.textMuted, fontSize: 13, fontWeight: "700" },
+  introText: { color: colors.text, fontSize: 16, lineHeight: 24, marginTop: 6 },
   error: { color: colors.danger, fontSize: 13, marginBottom: spacing.md, textAlign: "center" },
   card: { borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.md, overflow: "hidden" },
   cardHead: {
@@ -323,8 +312,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 11
   },
-  kindBadge: { backgroundColor: colors.background, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5 },
-  kindText: { color: colors.primaryBright, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   cardLetter: { color: colors.text, fontSize: 15, fontWeight: "900" },
   check: {
     width: 28,
@@ -339,12 +326,9 @@ const styles = StyleSheet.create({
   cardBody: { backgroundColor: colors.surface, padding: spacing.lg },
   cardTitle: { color: colors.text, fontSize: 19, fontWeight: "800", lineHeight: 26 },
   label: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 16 },
-  instructions: { color: colors.text, fontSize: 14, lineHeight: 22, marginTop: 10 },
-  notes: { color: colors.textMuted, fontSize: 13, lineHeight: 19, marginTop: 10 },
-  rpe: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 16 },
-  rpeText: { color: colors.primaryBright, fontSize: 12, fontWeight: "700" },
+  instructions: { color: colors.text, fontSize: 16, lineHeight: 24, marginTop: 10 },
   video: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 14 },
-  videoText: { color: colors.primaryBright, fontSize: 12, fontWeight: "700" },
+  videoText: { color: colors.primaryBright, fontSize: 13, fontWeight: "700" },
   input: {
     marginTop: 10,
     minHeight: 48,

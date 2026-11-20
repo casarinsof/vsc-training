@@ -28,7 +28,7 @@ async function send(url: string, method: string, body?: unknown): Promise<void> 
   if (!response.ok || !data.ok) throw new Error(data.error ?? "Operazione non riuscita");
 }
 
-export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
+export function AthleteDetail({ athlete, initialDate }: { athlete: AthleteDetailData; initialDate?: string }) {
   const router = useRouter();
   const [tab, setTab] = useState<"programma" | "attivita">("programma");
   const [goal, setGoal] = useState(athlete.goal);
@@ -187,7 +187,7 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
         </p>
       ) : null}
 
-      {tab === "programma" && <AthleteCalendar key={calendarKey} athleteId={athlete.id} athleteName={athlete.name} />}
+      {tab === "programma" && <AthleteCalendar key={calendarKey} initialDate={initialDate} athleteId={athlete.id} athleteName={athlete.name} />}
 
       {tab === "attivita" && (
         <section className="athlete-activity">

@@ -548,3 +548,55 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .cal-menu{top:auto;bottom:40px}
 .cal-today-menu{top:34px;bottom:auto}
 .cal-weekrow{scroll-margin-top:34px}
+
+/* ======== Blocchi a testo libero (stile TrueCoach) ======== */
+.ci-blocks{grid-template-columns:1fr;max-width:920px;gap:6px}
+.ib{border:0;border-top:1px solid var(--border);border-radius:0;background:none;padding:12px 0 10px;gap:6px}
+.ib-head{gap:8px}
+.ib-title{font-size:13px}
+.ib-text{font-family:inherit;font-size:13px;line-height:1.6;white-space:pre-wrap;resize:none;overflow:hidden;min-height:96px;background:var(--bg)}
+.ib-actions,.ib-grip{opacity:0;transition:opacity .12s}
+.ib:hover .ib-actions,.ib:focus-within .ib-actions,.ib:hover .ib-grip,.ib:focus-within .ib-grip{opacity:1}
+@media(hover:none){.ib-actions,.ib-grip{opacity:1}}
+.ib-video{display:flex;align-items:center;gap:10px;min-height:24px}
+.ib-video-input{flex:1;max-width:420px;height:28px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);font:inherit;font-size:12px;padding:0 8px}
+.ib-video-input:focus{outline:none;border-color:var(--primary-bright)}
+.video-chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;background:var(--raised);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:700;text-decoration:none}
+.video-chip:hover{border-color:var(--primary-bright);color:var(--primary-bright)}
+.ib-result{margin-left:0}
+
+/* ======== Agenda e dashboard ======== */
+.content:has(.agenda-page){max-width:none;padding:0}
+.agenda-page{height:calc(100vh - 72px);display:flex;flex-direction:column;min-height:0}
+.agenda-page .cal-topbar{padding-top:14px}
+.agenda-page .cal-cell{min-height:calc(100vh - 230px)}
+.ag-search{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--muted)}
+.ag-search:focus-within{border-color:var(--primary-bright)}
+.ag-search input{width:150px;background:none;border:0;outline:none;color:var(--text);font:inherit;font-size:12px}
+.ag-toggle{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
+.ag-toggle.active{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.ag-cell{gap:8px;padding-bottom:10px}
+.ag-entry{display:flex;flex-direction:column;gap:2px;padding:6px 7px;border-left:2px solid var(--border);border-radius:4px;color:var(--text);text-decoration:none}
+.ag-entry:hover{background:var(--raised)}
+.ag-entry.completed{border-left-color:rgba(63,207,127,.6)}
+.ag-entry.missed{border-left-color:var(--danger)}
+.ag-who{display:flex;align-items:center;gap:6px;min-width:0}
+.ag-who b{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-who .ok{color:var(--success);flex-shrink:0}.ag-who .ko{color:var(--danger);flex-shrink:0}
+.ag-title{font-size:11px;color:var(--muted);padding-left:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-av{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--primary-muted);color:var(--primary-bright);font-size:9px;font-weight:900;font-style:normal;flex-shrink:0}
+.ag-empty{font-size:11px;color:var(--muted)}
+.dash-main{grid-template-columns:1fr}
+.dash-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.dash-list li+li{border-top:1px solid rgba(43,43,46,.7)}
+.dash-list a{display:flex;align-items:center;gap:12px;padding:10px 4px;color:inherit;text-decoration:none;border-radius:8px}
+.dash-list a:hover{background:var(--raised)}
+.dash-list .ag-av{width:28px;height:28px;border-radius:8px;font-size:10px}
+.dash-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dash-text strong{font-size:13px}
+.dash-text small,.dash-time{font-size:11px;color:var(--muted)}
+.dash-status{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--muted)}
+.dash-status.completed{color:var(--success)}.dash-status.missed{color:var(--danger)}
+.dash-link{font-size:11px;font-weight:800;color:var(--primary-bright)}
+.page-header .secondary-button{text-decoration:none}
+.panel .muted{padding:4px 0}

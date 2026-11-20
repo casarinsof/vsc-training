@@ -1,19 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Play, Plus, X } from "lucide-react";
-import {
-  blockKindLabels,
-  blockLetter,
-  createBlock,
-  hasVideo,
-  isDirectVideo,
-  toEmbedUrl,
-  type BlockKind,
-  type WorkoutBlock
-} from "@vsc-training/shared";
-
-const blockKinds: BlockKind[] = ["single", "superset", "circuit"];
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, GripVertical, Play, Plus, X } from "lucide-react";
+import { blockLetter, createBlock, hasVideo, type WorkoutBlock } from "@vsc-training/shared";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
 export type CloseReason = "done" | "esc" | "outside";
@@ -210,9 +199,17 @@ function BlockRow({
   onMove: (delta: -1 | 1) => void;
   extra?: ReactNode;
 }) {
-  const hasDetails = block.rpe !== null || block.notes.trim() !== "" || hasVideo(block);
-  const [details, setDetails] = useState(hasDetails);
-  const lines = block.instructions.split("\n").length;
+  const [videoOpen, setVideoOpen] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const video = block.videoUrl.trim();
+
+  // La casella di testo cresce con il contenuto.
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(96, el.scrollHeight + 2)}px`;
+  }, [block.instructions]);
 
   return (
     <li
@@ -254,76 +251,40 @@ function BlockRow({
         </div>
       </div>
 
-      <div className="kind-chips" role="group" aria-label="Tipo di blocco">
-        {blockKinds.map((kind) => (
-          <button key={kind} type="button" className={block.kind === kind ? "active" : ""} aria-pressed={block.kind === kind} onClick={() => onUpdate({ kind })}>
-            {blockKindLabels[kind]}
-          </button>
-        ))}
-      </div>
-
       <textarea
+        ref={area}
         className="ib-text"
         data-block-text={block.id}
-        rows={Math.min(14, Math.max(3, lines + 1))}
         value={block.instructions}
-        placeholder={"Scrivi il workout come vuoi.\nEs. For time\n24/18 cal assault bike"}
-        aria-label={`Istruzioni del blocco ${blockLetter(index)}`}
+        placeholder={"Scrivi il blocco come vuoi.\n\nEs. 5x5 back squat @ 70%\nRecupero 2'"}
+        aria-label={`Testo del blocco ${blockLetter(index)}`}
         onChange={(e) => onUpdate({ instructions: e.target.value })}
       />
 
-      <button type="button" className="ib-more" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
-        <ChevronDown size={12} style={{ transform: details ? "rotate(180deg)" : undefined }} /> Dettagli (RPE, video, note)
-      </button>
-      {details ? (
-        <div className="ib-details">
-          <label>
-            RPE
-            <input
-              type="number"
-              min={1}
-              max={10}
-              value={block.rpe ?? ""}
-              placeholder="—"
-              onChange={(e) => onUpdate({ rpe: e.target.value ? Number(e.target.value) : null })}
-            />
-          </label>
-          <label>
-            Video dimostrativo
-            <input value={block.videoUrl} placeholder="Link YouTube, Vimeo o file .mp4" onChange={(e) => onUpdate({ videoUrl: e.target.value })} />
-          </label>
-          <label className="full">
-            Note private
-            <textarea rows={2} value={block.notes} placeholder="Promemoria visibile solo a te…" onChange={(e) => onUpdate({ notes: e.target.value })} />
-          </label>
-          {hasVideo(block) ? <VideoPreview url={block.videoUrl} /> : null}
-        </div>
-      ) : null}
+      <div className="ib-video">
+        {hasVideo(block) ? (
+          <a className="video-chip" href={video} target="_blank" rel="noreferrer">
+            <Play size={11} /> Video
+          </a>
+        ) : null}
+        {videoOpen ? (
+          <input
+            autoFocus
+            className="ib-video-input"
+            value={block.videoUrl}
+            placeholder="Link YouTube, Vimeo o file .mp4"
+            aria-label="Link del video"
+            onChange={(e) => onUpdate({ videoUrl: e.target.value })}
+            onBlur={() => setVideoOpen(false)}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.stopPropagation(), setVideoOpen(false))}
+          />
+        ) : (
+          <button type="button" className="ib-more" onClick={() => setVideoOpen(true)}>
+            {hasVideo(block) ? "Modifica link" : "+ Link video"}
+          </button>
+        )}
+      </div>
       {extra}
     </li>
-  );
-}
-
-/** Anteprima del video: embed per YouTube/Vimeo, player nativo per i file. */
-function VideoPreview({ url }: { url: string }) {
-  const embed = toEmbedUrl(url);
-  if (embed) {
-    return (
-      <div className="video-preview full">
-        <iframe src={embed} title="Video dimostrativo" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture" allowFullScreen />
-      </div>
-    );
-  }
-  if (isDirectVideo(url)) {
-    return (
-      <div className="video-preview full">
-        <video src={url.trim()} controls preload="metadata" />
-      </div>
-    );
-  }
-  return (
-    <a className="video-link" href={url.trim()} target="_blank" rel="noreferrer">
-      <Play size={12} /> Apri il video
-    </a>
   );
 }

@@ -62,7 +62,7 @@ function monthShort(iso: string): string {
   return new Date(year, month - 1, 1).toLocaleDateString("it-IT", { month: "short" }).replace(".", "");
 }
 
-export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string; athleteName: string }) {
+export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athleteId: string; athleteName: string; initialDate?: string }) {
   const [today, setToday] = useState("");
   const [win, setWin] = useState<{ first: string; count: number } | null>(null);
   const [anchor, setAnchor] = useState<{ week: string; n: number } | null>(null);
@@ -138,7 +138,7 @@ export function AthleteCalendar({ athleteId, athleteName }: { athleteId: string;
   useEffect(() => {
     const now = isoDate(new Date());
     setToday(now);
-    jump(startOfWeekMonday(now));
+    jump(startOfWeekMonday(initialDate ?? now));
   }, []);
 
   // Dopo aver aggiunto settimane in alto, mantiene ferma la vista.
