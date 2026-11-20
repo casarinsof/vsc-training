@@ -6,4 +6,5 @@ coverage
 .env
 .env.local
 *.log
-.DS_Store
+.DS_Store*.tsbuildinfo
+apps/web/tsconfig.tsbuildinfo

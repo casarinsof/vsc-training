@@ -1,27 +1,17 @@
 import { NextResponse } from "next/server";
-import { getServerSupabaseClient, hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import { coachFailureResponse, requireCoach } from "@/lib/require-coach";
 
 interface RouteContext {
   params: Promise<{ inviteId: string }>;
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
-  if (!hasSupabaseAuthConfig) {
-    return NextResponse.json({ ok: false, error: "Auth non configurata" }, { status: 503 });
+  const auth = await requireCoach();
+  if (!auth.ok) {
+    const f = coachFailureResponse(auth.reason);
+    return NextResponse.json(f.body, { status: f.status });
   }
-
-  const supabase = await getServerSupabaseClient();
-  if (!supabase) {
-    return NextResponse.json({ ok: false, error: "Client auth non disponibile" }, { status: 503 });
-  }
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ ok: false, error: "Sessione richiesta" }, { status: 401 });
-  }
+  const { supabase, user } = auth;
 
   const { inviteId } = await context.params;
   if (!inviteId) {
@@ -36,6 +26,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     .eq("status", "pending");
 
   if (error) {
+    console.error("[invite delete] failed:", error);
     return NextResponse.json({ ok: false, error: "Revoca invito non riuscita" }, { status: 400 });
   }
 

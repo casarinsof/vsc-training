@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { saveProgramFromEditor } from "@/lib/program-repository";
-import { getServerSupabaseClient, hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import { coachFailureResponse, requireCoach } from "@/lib/require-coach";
 import type { TrainingProgram } from "@vsc-training/shared";
 
 interface RouteContext {
@@ -8,22 +8,12 @@ interface RouteContext {
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  if (!hasSupabaseAuthConfig) {
-    return NextResponse.json({ ok: false, error: "Supabase non configurato" }, { status: 503 });
+  const auth = await requireCoach();
+  if (!auth.ok) {
+    const f = coachFailureResponse(auth.reason);
+    return NextResponse.json(f.body, { status: f.status });
   }
-
-  const supabase = await getServerSupabaseClient();
-  if (!supabase) {
-    return NextResponse.json({ ok: false, error: "Client Supabase non disponibile" }, { status: 503 });
-  }
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ ok: false, error: "Sessione richiesta" }, { status: 401 });
-  }
+  const { supabase, user } = auth;
 
   const { programId } = await context.params;
 
@@ -37,7 +27,8 @@ export async function POST(request: Request, context: RouteContext) {
 
     await saveProgramFromEditor(program, { supabase, coachId: user.id });
     return NextResponse.json({ ok: true });
-  } catch {
+  } catch (error) {
+    console.error("[program save] failed:", error);
     return NextResponse.json({ ok: false, error: "Errore di sincronizzazione" }, { status: 500 });
   }
 }

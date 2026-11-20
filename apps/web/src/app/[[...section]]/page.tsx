@@ -3,7 +3,8 @@ import { AthletesInvitePanel, type AthleteInviteItem } from "@/components/Athlet
 import { CoachShell } from "@/components/CoachShell";
 import { CoachProfileSettings } from "@/components/CoachProfileSettings";
 import { ProgramEditor } from "@/components/ProgramEditor";
-import { getServerSupabaseClient, hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import { hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import { requireCoach } from "@/lib/require-coach";
 import { loadProgramsForEditor } from "@/lib/program-repository";
 import { BarChart3, ChevronRight, Dumbbell, Plus, TrendingUp } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -75,7 +76,6 @@ function GenericSection({ section }: { section: string }) {
 
 export default async function Page({ params }: { params: Promise<{ section?: string[] }> }) {
   const route = (await params).section?.[0] ?? "dashboard";
-  const protectedRoutes = new Set(["atleti", "programmi", "impostazioni"]);
   let initialPrograms = undefined;
   let initialInvites: AthleteInviteItem[] = [];
   let syncEnabled = false;
@@ -88,50 +88,40 @@ export default async function Page({ params }: { params: Promise<{ section?: str
       initialPrograms = await loadProgramsForEditor();
     }
   } else {
-    const supabase = await getServerSupabaseClient();
-    if (!supabase) {
+    const auth = await requireCoach();
+    if (!auth.ok && auth.reason === "unauthenticated") {
+      redirect(route === "dashboard" ? "/login" : `/login?next=/${route}`);
+    }
+    if (!auth.ok && auth.reason === "not_coach") {
+      redirect("/login?error=not_coach");
+    }
+    if (!auth.ok) {
       if (route === "programmi") {
         initialPrograms = await loadProgramsForEditor();
       }
     } else {
-      const {
-        data: { user }
-      } = await supabase.auth.getUser();
+      const { supabase, user } = auth;
+      coachEmail = user.email ?? "";
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name,avatar_url")
+        .eq("id", user.id)
+        .maybeSingle<{ full_name: string; avatar_url: string | null }>();
+      if (profile?.full_name) coachName = profile.full_name;
+      if (profile?.avatar_url) coachAvatarUrl = profile.avatar_url;
 
-      if (!user && protectedRoutes.has(route)) {
-        redirect(`/login?next=/${route}`);
-      }
-
-      if (user) {
-        coachEmail = user.email ?? "";
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("full_name,avatar_url")
-          .eq("id", user.id)
-          .maybeSingle<{ full_name: string; avatar_url: string | null }>();
-        if (profile?.full_name) {
-          coachName = profile.full_name;
-        }
-        if (profile?.avatar_url) {
-          coachAvatarUrl = profile.avatar_url;
-        }
-
-        if (route === "atleti") {
-          const { data: invites } = await supabase
-            .from("athlete_invites")
-            .select("id,athlete_email,athlete_name,status,created_at")
-            .eq("coach_id", user.id)
-            .order("created_at", { ascending: false })
-            .limit(20)
-            .returns<AthleteInviteItem[]>();
-          initialInvites = invites ?? [];
-        }
+      if (route === "atleti") {
+        const { data: invites } = await supabase
+          .from("athlete_invites")
+          .select("id,athlete_email,athlete_name,status,created_at")
+          .eq("coach_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(20)
+          .returns<AthleteInviteItem[]>();
+        initialInvites = invites ?? [];
       }
 
       if (route === "programmi") {
-        if (!user) {
-          redirect("/login?next=/programmi");
-        }
         initialPrograms = await loadProgramsForEditor({ supabase, coachId: user.id });
         syncEnabled = true;
       }

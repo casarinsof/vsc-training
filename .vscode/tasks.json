@@ -26,28 +26,10 @@
 			"group": "build"
 		},
 		{
-			"label": "VSC Training: Anteprima Web",
+			"label": "Supabase: start",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"dev:web"
-			],
-			"isBackground": true,
-			"problemMatcher": [],
-			"group": "build"
-		},
-		{
-			"label": "VSC Training: Web Coach Preview",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"dev:web"
-			],
-			"isBackground": true,
-			"problemMatcher": [],
-			"group": "build"
+			"command": "supabase start -x vector,logflare,edge-runtime,imgproxy",
+			"problemMatcher": []
 		}
 	]
 }

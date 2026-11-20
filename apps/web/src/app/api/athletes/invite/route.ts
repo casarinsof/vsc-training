@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSupabaseClient, hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import { hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import { coachFailureResponse, requireCoach } from "@/lib/require-coach";
 import { getSupabaseAdminClient, hasSupabaseAdminConfig } from "@/lib/supabase-admin";
 
 interface InvitePayload {
@@ -39,18 +40,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Configurazione Supabase incompleta" }, { status: 503 });
   }
 
-  const supabase = await getServerSupabaseClient();
-  const admin = getSupabaseAdminClient();
-  if (!supabase || !admin) {
-    return NextResponse.json({ ok: false, error: "Client Supabase non disponibile" }, { status: 503 });
+  const auth = await requireCoach();
+  if (!auth.ok) {
+    const f = coachFailureResponse(auth.reason);
+    return NextResponse.json(f.body, { status: f.status });
   }
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ ok: false, error: "Sessione richiesta" }, { status: 401 });
+  const { supabase, user } = auth;
+  const admin = getSupabaseAdminClient();
+  if (!admin) {
+    return NextResponse.json({ ok: false, error: "Client Supabase non disponibile" }, { status: 503 });
   }
 
   const payload = (await request.json()) as InvitePayload;
@@ -59,31 +57,6 @@ export async function POST(request: Request) {
 
   if (!email) {
     return NextResponse.json({ ok: false, error: "Email atleta obbligatoria" }, { status: 400 });
-  }
-
-  const coachName =
-    (user.user_metadata as { full_name?: string } | null)?.full_name?.trim() ||
-    user.email?.split("@")[0] ||
-    "Coach";
-
-  const { error: coachProfileError } = await admin.from("profiles").upsert(
-    {
-      id: user.id,
-      role: "coach",
-      full_name: coachName,
-      timezone: "Europe/Rome"
-    },
-    { onConflict: "id" }
-  );
-
-  if (coachProfileError) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: `Profilo coach non disponibile (${coachProfileError.code ?? "no-code"}) ${coachProfileError.message}`
-      },
-      { status: 500 }
-    );
   }
 
   const { data: existingPendingInvite } = await admin
@@ -122,13 +95,8 @@ export async function POST(request: Request) {
       }
 
       if (!invite) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: `Invito non salvabile (${inviteError?.code ?? "no-code"}) ${inviteError?.message ?? "errore sconosciuto"}`
-          },
-          { status: 400 }
-        );
+        console.error("[invite] insert failed:", inviteError);
+        return NextResponse.json({ ok: false, error: "Invito non salvabile" }, { status: 400 });
       }
     } else {
       invite = insertedInvite;
@@ -184,13 +152,8 @@ export async function POST(request: Request) {
       });
 
       if (resendError) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: `Invito pending esistente ma reinvio fallito: ${resendError.message}`
-          },
-          { status: 400 }
-        );
+        console.error("[invite] resend failed:", resendError);
+        return NextResponse.json({ ok: false, error: "Reinvio invito non riuscito" }, { status: 400 });
       }
 
       return NextResponse.json(
@@ -206,7 +169,8 @@ export async function POST(request: Request) {
     if (createdInvite) {
       await admin.from("athlete_invites").delete().eq("id", invite.id);
     }
-    return NextResponse.json({ ok: false, error: authError.message }, { status: 400 });
+    console.error("[invite] inviteUserByEmail failed:", authError);
+    return NextResponse.json({ ok: false, error: "Invio invito non riuscito" }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true, invite });

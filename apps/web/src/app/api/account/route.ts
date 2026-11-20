@@ -55,7 +55,8 @@ export async function POST(request: Request) {
   const { error } = await supabase.auth.updateUser(updatePayload);
 
   if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
+    console.error("[account] updateUser failed:", error);
+    return NextResponse.json({ ok: false, error: "Aggiornamento account non riuscito" }, { status: 400 });
   }
 
   return NextResponse.json({

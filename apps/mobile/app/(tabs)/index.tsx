@@ -9,10 +9,12 @@ import {
   type WorkoutBlock
 } from "@vsc-training/shared";
 import { fetchAthleteWorkoutFromSupabase, type SyncedWorkoutView } from "../../lib/program-sync";
-import { hasSupabaseConfig } from "../../lib/supabase";
+import { useAuth } from "../../lib/auth";
+import { hasSupabaseConfig, supabase } from "../../lib/supabase";
 import {
   Linking,
   ScrollView,
+  TextInput,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -33,7 +35,8 @@ export default function TodayScreen() {
   const [activeWeekNumber, setActiveWeekNumber] = useState(localWeekNumbers[0] ?? 1);
   const [syncedView, setSyncedView] = useState<SyncedWorkoutView | null>(null);
   const [loadingSync, setLoadingSync] = useState(false);
-  const athleteId = process.env.EXPO_PUBLIC_DEMO_ATHLETE_ID ?? "";
+  const { session } = useAuth();
+  const athleteId = session?.user.id ?? "";
 
   useEffect(() => {
     let cancelled = false;
@@ -74,11 +77,62 @@ export default function TodayScreen() {
   const programName = syncedView?.programName ?? fallbackProgram.name;
   const weekLabel = syncedView?.weekLabel ?? localWeek?.label ?? `Week ${activeWeekNumber}`;
 
-  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [results, setResults] = useState<Record<string, BlockResult>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const synced = Boolean(syncedView?.workout) && Boolean(athleteId);
 
   useEffect(() => {
-    setDoneIds([]);
-  }, [workout?.id]);
+    setResults({});
+    setSaveError(null);
+    if (!synced || !supabase || !workout) return;
+    let cancelled = false;
+    const ids = workout.blocks.map((b) => b.id);
+    supabase
+      .from("block_results")
+      .select("block_id,result,completed")
+      .eq("athlete_id", athleteId)
+      .in("block_id", ids)
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          setSaveError("Impossibile caricare i risultati salvati.");
+          return;
+        }
+        const next: Record<string, BlockResult> = {};
+        for (const row of data ?? []) {
+          next[row.block_id as string] = {
+            completed: Boolean(row.completed),
+            result: (row.result as string | null) ?? ""
+          };
+        }
+        setResults(next);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workout?.id, synced, athleteId]);
+
+  async function saveBlock(blockId: string, patch: Partial<BlockResult>) {
+    const previous = results[blockId] ?? { completed: false, result: "" };
+    const next = { ...previous, ...patch };
+    setResults((cur) => ({ ...cur, [blockId]: next }));
+    if (!synced || !supabase) return;
+    setSaveError(null);
+    const { error } = await supabase.from("block_results").upsert(
+      {
+        block_id: blockId,
+        athlete_id: athleteId,
+        completed: next.completed,
+        result: next.result || null
+      },
+      { onConflict: "block_id,athlete_id" }
+    );
+    if (error) {
+      setResults((cur) => ({ ...cur, [blockId]: previous }));
+      setSaveError("Salvataggio non riuscito. Riprova.");
+    }
+  }
 
   const title = useMemo(
     () => `${programName.toUpperCase()} _ ${weekLabel.toUpperCase()}`,
@@ -86,9 +140,7 @@ export default function TodayScreen() {
   );
 
   function toggleDone(blockId: string) {
-    setDoneIds((current) =>
-      current.includes(blockId) ? current.filter((id) => id !== blockId) : [...current, blockId]
-    );
+    saveBlock(blockId, { completed: !(results[blockId]?.completed ?? false) });
   }
 
   return (
@@ -145,14 +197,18 @@ export default function TodayScreen() {
           </View>
         ) : null}
 
+        {saveError ? <Text style={styles.errorText}>{saveError}</Text> : null}
+
         {workout ? (
           workout.blocks.map((block, index) => (
           <BlockCard
             key={block.id}
             block={block}
             letter={blockLetter(index)}
-            done={doneIds.includes(block.id)}
+            done={results[block.id]?.completed ?? false}
+            savedResult={results[block.id]?.result ?? ""}
             onToggle={() => toggleDone(block.id)}
+            onSaveResult={(text) => saveBlock(block.id, { result: text })}
           />
           ))
         ) : (
@@ -176,11 +232,20 @@ interface BlockCardProps {
   block: WorkoutBlock;
   letter: string;
   done: boolean;
+  savedResult: string;
   onToggle: () => void;
+  onSaveResult: (text: string) => void;
+}
+
+interface BlockResult {
+  completed: boolean;
+  result: string;
 }
 
 /** Riproduce il blocco così come l'ha scritto il coach, senza riformattarlo. */
-function BlockCard({ block, letter, done, onToggle }: BlockCardProps) {
+function BlockCard({ block, letter, done, savedResult, onToggle, onSaveResult }: BlockCardProps) {
+  const [text, setText] = useState(savedResult);
+  useEffect(() => setText(savedResult), [savedResult]);
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
@@ -220,9 +285,18 @@ function BlockCard({ block, letter, done, onToggle }: BlockCardProps) {
           </TouchableOpacity>
         ) : null}
 
-        <TouchableOpacity style={styles.results}>
-          <Text style={styles.resultsText}>Aggiungi risultati per {letter}</Text>
-        </TouchableOpacity>
+        <Text style={styles.instructionsLabel}>Risultato</Text>
+        <TextInput
+          style={styles.resultInput}
+          placeholder={`Aggiungi risultati per ${letter}`}
+          placeholderTextColor={colors.textMuted}
+          value={text}
+          onChangeText={setText}
+          onBlur={() => {
+            if (text !== savedResult) onSaveResult(text);
+          }}
+          multiline
+        />
 
         <TouchableOpacity style={styles.history}>
           <Ionicons name="time-outline" size={14} color={colors.textMuted} />
@@ -338,6 +412,19 @@ const styles = StyleSheet.create({
   rpeText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
   videoButton: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 14 },
   videoText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
+  errorText: { color: "#ff6b6b", fontSize: 12, marginBottom: spacing.md, textAlign: "center" },
+  resultInput: {
+    marginTop: 10,
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: colors.background,
+    color: colors.text,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14
+  },
   results: {
     marginTop: 22,
     height: 50,
