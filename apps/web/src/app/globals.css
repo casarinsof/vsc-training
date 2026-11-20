@@ -366,3 +366,83 @@ a.roster-row:focus-visible{outline:2px solid var(--lime)}
 .lib-program li button:hover:not(:disabled){border-color:var(--lime)}
 .lib-program li small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
 .lib-program li em{font-style:normal;font-size:11px;color:var(--muted)}
+
+/* ======== Pianificatore atleta (struttura TrueCoach, tema scuro) ======== */
+.content:has(.athlete-page){max-width:none;padding:0}
+.athlete-page{height:calc(100vh - 72px);display:flex;flex-direction:column;min-height:0}
+.athlete-strip{display:flex;align-items:center;gap:12px;padding:8px 18px;border-bottom:1px solid var(--border);background:rgba(12,16,13,.6);flex-shrink:0;min-height:52px}
+.athlete-strip .avatar{width:30px;height:30px;border-radius:9px;font-size:10px}
+.strip-back{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--muted)}
+.strip-back:hover{color:var(--lime);background:var(--raised)}
+.strip-name{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.strip-name strong{font-size:14px}
+.strip-name small,.strip-program small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.athlete-strip .pill{padding:3px 8px;font-size:9px}
+.strip-program{display:flex;flex-direction:column;line-height:1.25;margin-left:10px;padding-left:14px;border-left:1px solid var(--border);min-width:0}
+.strip-program strong{font-size:12px}
+.strip-actions{margin-left:auto;display:flex;align-items:center;gap:6px}
+.strip-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:0;background:none;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
+.strip-btn:hover:not(:disabled){color:var(--lime);background:var(--raised)}
+.strip-btn.danger:hover:not(:disabled){color:#ff8f8f}
+.strip-sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+.strip-icon{display:grid;place-items:center;width:32px;height:30px;border-radius:8px;border:0;background:none;color:var(--muted);cursor:pointer}
+.strip-icon:hover{color:var(--text);background:var(--raised)}
+.strip-icon.active{color:var(--lime);background:var(--raised)}
+.strip-pop-wrap{position:relative}
+.strip-pop{position:absolute;right:0;top:36px;z-index:40;width:290px;display:grid;gap:12px;padding:14px;border:1px solid var(--border);border-radius:12px;background:linear-gradient(145deg,#1b261d,#121813);box-shadow:0 16px 32px rgba(0,0,0,.45)}
+.strip-pop .goal-field,.strip-pop .status-field{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:var(--muted)}
+.strip-msg{position:absolute;right:18px;top:60px;z-index:30;margin:0;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.athlete-activity{flex:1;min-height:0;overflow-y:auto;padding:24px clamp(18px,4vw,48px)}
+@media(max-width:1100px){.strip-btn span,.strip-program{display:none}}
+
+.cal-planner{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.cal-topbar{display:flex;align-items:center;gap:6px;padding:10px 18px 8px;flex-shrink:0}
+.cal-topbar h2{margin:0 0 0 10px;font-size:22px;letter-spacing:-.5px;font-weight:800}
+.cal-topbar-right{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:12px}
+.cal-today{position:relative}
+.cal-today-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
+.cal-today-btn:hover{border-color:var(--lime)}
+.cal-today-menu{top:34px;left:0;right:auto;min-width:200px}
+.cal-arrow{display:grid;place-items:center;width:28px;height:30px;border:0;background:none;color:var(--muted);border-radius:7px;cursor:pointer}
+.cal-arrow:hover{color:var(--lime);background:var(--raised)}
+.cal-clear{background:none;border:0;color:var(--muted);cursor:pointer;display:inline-flex;margin-left:6px;padding:2px}
+.cal-clear:hover{color:#ff8f8f}
+.cal-scroll{flex:1;min-height:0;overflow-y:auto;position:relative;border-top:1px solid var(--border);scrollbar-gutter:stable;overscroll-behavior:contain}
+.cal-dow{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--bg);border-bottom:1px solid var(--border)}
+.cal-dow span{padding:7px 10px;font-size:10px;font-weight:800;letter-spacing:1.3px;color:var(--muted)}
+.cal-band{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:#1a221b;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.cal-band span{display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:3px 8px;font-size:11px;color:var(--muted);border-left:1px solid rgba(40,51,41,.6)}
+.cal-band span:first-child{border-left:0}
+.cal-band b{font-weight:700;font-variant-numeric:tabular-nums}
+.cal-band span.today{color:#0b0e0b;background:var(--lime)}
+.cal-band span.today b{font-weight:900}
+.cal-cells{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-cell{position:relative;min-height:150px;padding:8px 8px 10px;border-left:1px solid rgba(40,51,41,.7);display:flex;flex-direction:column;gap:10px;min-width:0;background:var(--bg)}
+.cal-cell:first-child{border-left:0}
+.cal-cell:hover,.cal-cell:focus-within{background:rgba(24,32,25,.55)}
+.cal-cell.today{background:rgba(185,255,56,.04)}
+.cal-tools{position:absolute;top:6px;right:6px;z-index:5;display:grid;grid-template-columns:repeat(2,24px);gap:3px;padding:4px;border-radius:9px;background:rgba(24,32,25,.96);border:1px solid var(--border);box-shadow:0 8px 20px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .1s}
+.cal-cell:hover .cal-tools,.cal-cell:focus-within .cal-tools,.cal-cell.active .cal-tools{opacity:1;pointer-events:auto}
+.cal-tools button,.cal-wo-tools button{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;border:0;background:none;color:var(--muted);cursor:pointer;padding:0}
+.cal-tools button:hover:not(:disabled),.cal-wo-tools button:hover{color:var(--lime);background:var(--raised)}
+.cal-tools .danger:hover:not(:disabled),.cal-wo-tools .danger:hover{color:#ff8f8f}
+.cal-tools button:disabled{opacity:.3;cursor:not-allowed}
+.cal-tools button:focus-visible,.cal-wo-main:focus-visible,.cal-wo-tools button:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+.cal-menu{position:absolute;top:62px;right:6px;z-index:30;min-width:176px;display:flex;flex-direction:column;padding:5px;border:1px solid var(--border);border-radius:10px;background:linear-gradient(145deg,#1b261d,#121813);box-shadow:0 16px 32px rgba(0,0,0,.45)}
+.cal-menu button{display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;background:none;border-radius:7px;color:var(--text);font-size:12px;font-weight:700;cursor:pointer;text-align:left}
+.cal-menu button:hover,.cal-menu button:focus-visible{background:var(--raised);color:var(--lime);outline:none}
+.cal-wo{position:relative;padding-left:7px;border-left:2px solid transparent}
+.cal-wo.completed{border-left-color:rgba(99,231,152,.55)}
+.cal-wo-main{display:block;width:100%;padding:0;background:none;border:0;color:var(--text);text-align:left;cursor:pointer;border-radius:4px}
+.cal-wo-main:hover strong{color:var(--lime)}
+.cal-wo-main strong{display:flex;align-items:center;gap:4px;font-size:12px;line-height:1.3;font-weight:800}
+.cal-wo-main strong .ok{color:#63e798;flex-shrink:0}
+.cal-wo-main strong .ko{color:#ff8f8f;flex-shrink:0}
+.cal-wo-main ul{margin:3px 0 0;padding:0 0 0 14px;color:var(--muted);font-size:11px;line-height:1.45}
+.cal-wo-main li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-wo-main li.more{list-style:none;margin-left:-14px;font-style:italic}
+.cal-wo-tools{position:absolute;right:0;bottom:0;display:flex;opacity:0;background:var(--bg);border-radius:6px}
+.cal-wo:hover .cal-wo-tools,.cal-wo:focus-within .cal-wo-tools{opacity:1}
+.cal-wo-tools button{width:20px;height:20px}
+@media(hover:none){.cal-wo-tools{opacity:1}}
+@media(max-width:760px){.cal-cell{min-height:110px;padding:5px}.cal-wo-main strong{font-size:10px}.cal-wo-main ul{display:none}.cal-topbar h2{font-size:17px}.cal-band span{padding:2px 4px}.cal-dow span{padding:6px 4px;font-size:9px;letter-spacing:.5px}}

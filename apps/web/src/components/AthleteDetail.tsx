@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, CalendarDays, ChevronLeft, Repeat, XCircle } from "lucide-react";
+import { Activity, CalendarDays, ChevronLeft, Repeat, Settings2, XCircle } from "lucide-react";
 import { Avatar } from "@/components/AthletesRoster";
 import { AthleteCalendar } from "@/components/AthleteCalendar";
 import { AssignProgramDialog } from "@/components/AssignProgramDialog";
@@ -36,6 +36,7 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
   const [status, setStatus] = useState<AthleteStatus>(athlete.status);
   const [assigning, setAssigning] = useState(false);
   const [calendarKey, setCalendarKey] = useState(0);
+  const [info, setInfo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
@@ -82,109 +83,114 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
   const week = a ? currentWeek(a.startsOn) : 0;
 
   return (
-    <>
-      <Link href="/atleti" className="back-link">
-        <ChevronLeft size={16} /> Tutti gli atleti
-      </Link>
-
-      <header className="athlete-head">
-        <span className="athlete-head-avatar"><Avatar name={athlete.name} url={athlete.avatarUrl} /></span>
-        <div className="athlete-head-main">
-          <h1>{athlete.name}</h1>
-          {athlete.email ? <p className="muted">{athlete.email}</p> : null}
-          <label className="goal-field">
-            <span>Obiettivo</span>
-            <input
-              value={goal}
-              maxLength={300}
-              placeholder="Aggiungi un obiettivo"
-              onChange={(e) => setGoal(e.target.value)}
-              onBlur={saveGoal}
-              onKeyDown={(e) => e.key === "Enter" && (e.currentTarget.blur())}
-            />
-          </label>
+    <div className="athlete-page">
+      <header className="athlete-strip">
+        <Link href="/atleti" className="strip-back" aria-label="Tutti gli atleti" title="Tutti gli atleti">
+          <ChevronLeft size={18} />
+        </Link>
+        <Avatar name={athlete.name} url={athlete.avatarUrl} />
+        <div className="strip-name">
+          <strong>{athlete.name}</strong>
+          <small>{goal || "Obiettivo non indicato"}</small>
         </div>
-        <label className="status-field">
-          <span>Stato</span>
-          <select value={status} disabled={busy} onChange={(e) => changeStatus(e.target.value as AthleteStatus)}>
-            {editableStatuses.map((s) => (
-              <option key={s} value={s}>{athleteStatusLabels[s]}</option>
-            ))}
-          </select>
-        </label>
+        <span className={`pill ${status}`}>{athleteStatusLabels[status]}</span>
+        <div className="strip-program">
+          {a ? (
+            <>
+              <strong>{a.programName}</strong>
+              <small>
+                {week === 0
+                  ? "non ancora iniziato"
+                  : a.durationWeeks
+                    ? week > a.durationWeeks
+                      ? `concluso (${a.durationWeeks} sett.)`
+                      : `settimana ${week} di ${a.durationWeeks}`
+                    : `settimana ${week}`}
+              </small>
+            </>
+          ) : (
+            <small>Nessun programma assegnato</small>
+          )}
+        </div>
+        <div className="strip-actions">
+          <button className="strip-btn" onClick={() => setAssigning(true)} title={a ? "Cambia programma" : "Assegna programma"}>
+            <Repeat size={15} /> <span>{a ? "Cambia programma" : "Assegna programma"}</span>
+          </button>
+          {a ? (
+            <button
+              className="strip-btn danger"
+              disabled={busy}
+              title="Concludi programma"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Concludere il programma di questo atleta da oggi? Gli allenamenti futuri non ancora registrati del programma verranno rimossi."
+                  )
+                ) {
+                  run(
+                    () => send(`/api/athletes/${athlete.id}/assignment?today=${isoDate(new Date())}`, "DELETE"),
+                    "Programma concluso"
+                  );
+                }
+              }}
+            >
+              <XCircle size={15} /> <span>Concludi</span>
+            </button>
+          ) : null}
+          <span className="strip-sep" />
+          <div className="strip-pop-wrap">
+            <button className="strip-icon" title="Dettagli atleta" aria-label="Dettagli atleta" aria-expanded={info} onClick={() => setInfo((v) => !v)}>
+              <Settings2 size={17} />
+            </button>
+            {info ? (
+              <div className="strip-pop">
+                {athlete.email ? <p className="muted">{athlete.email}</p> : null}
+                <label className="goal-field">
+                  <span>Obiettivo</span>
+                  <input
+                    value={goal}
+                    maxLength={300}
+                    placeholder="Aggiungi un obiettivo"
+                    onChange={(e) => setGoal(e.target.value)}
+                    onBlur={saveGoal}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  />
+                </label>
+                <label className="status-field">
+                  <span>Stato</span>
+                  <select value={status} disabled={busy} onChange={(e) => changeStatus(e.target.value as AthleteStatus)}>
+                    {editableStatuses.map((s) => (
+                      <option key={s} value={s}>{athleteStatusLabels[s]}</option>
+                    ))}
+                  </select>
+                </label>
+                {message ? (
+                  <p className={message.type === "ok" ? "form-ok" : "form-error"} role={message.type === "error" ? "alert" : "status"}>
+                    {message.text}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <button className={`strip-icon${tab === "programma" ? " active" : ""}`} title="Calendario" aria-label="Calendario" aria-pressed={tab === "programma"} onClick={() => setTab("programma")}>
+            <CalendarDays size={17} />
+          </button>
+          <button className={`strip-icon${tab === "attivita" ? " active" : ""}`} title="Attività" aria-label="Attività" aria-pressed={tab === "attivita"} onClick={() => setTab("attivita")}>
+            <Activity size={17} />
+          </button>
+        </div>
       </header>
 
-      {message ? (
-        <p className={message.type === "ok" ? "form-ok" : "form-error"} role={message.type === "error" ? "alert" : "status"}>
+      {!info && message ? (
+        <p className={`strip-msg ${message.type === "ok" ? "form-ok" : "form-error"}`} role={message.type === "error" ? "alert" : "status"}>
           {message.text}
         </p>
       ) : null}
 
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "programma"} className={tab === "programma" ? "active" : ""} onClick={() => setTab("programma")}>
-          <CalendarDays size={15} /> Calendario
-        </button>
-        <button role="tab" aria-selected={tab === "attivita"} className={tab === "attivita" ? "active" : ""} onClick={() => setTab("attivita")}>
-          <Activity size={15} /> Attività
-        </button>
-      </div>
-
-      {tab === "programma" && (
-        <>
-          <section className="assignment-bar">
-            {a ? (
-              <div className="assignment-main">
-                <p className="eyebrow">PROGRAMMA ATTUALE</p>
-                <strong>{a.programName}</strong>
-                <span className="muted">
-                  Dal {formatDate(a.startsOn)} ·{" "}
-                  {week === 0
-                    ? "non ancora iniziato"
-                    : a.durationWeeks
-                      ? week > a.durationWeeks
-                        ? `concluso (${a.durationWeeks} sett.)`
-                        : `settimana ${week} di ${a.durationWeeks}`
-                      : `settimana ${week}`}
-                </span>
-              </div>
-            ) : (
-              <div className="assignment-main">
-                <p className="eyebrow">PROGRAMMA ATTUALE</p>
-                <span className="muted">Nessun programma assegnato. Puoi comunque aggiungere allenamenti al calendario.</span>
-              </div>
-            )}
-            <div className="assignment-actions">
-              <button className="secondary-button" onClick={() => setAssigning(true)}>
-                <Repeat size={15} /> {a ? "Cambia programma" : "Assegna programma"}
-              </button>
-              {a ? (
-                <button
-                  className="secondary-button danger"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Concludere il programma di questo atleta da oggi? Gli allenamenti futuri non ancora registrati del programma verranno rimossi."
-                      )
-                    ) {
-                      run(
-                        () => send(`/api/athletes/${athlete.id}/assignment?today=${isoDate(new Date())}`, "DELETE"),
-                        "Programma concluso"
-                      );
-                    }
-                  }}
-                >
-                  <XCircle size={15} /> Concludi
-                </button>
-              ) : null}
-            </div>
-          </section>
-          <AthleteCalendar key={calendarKey} athleteId={athlete.id} athleteName={athlete.name} />
-        </>
-      )}
+      {tab === "programma" && <AthleteCalendar key={calendarKey} athleteId={athlete.id} athleteName={athlete.name} />}
 
       {tab === "attivita" && (
-        <section className="panel">
+        <section className="athlete-activity">
           {athlete.activity.length === 0 ? (
             <div className="inline-empty">
               <Activity size={34} />
@@ -226,6 +232,6 @@ export function AthleteDetail({ athlete }: { athlete: AthleteDetailData }) {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
