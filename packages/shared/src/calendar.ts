@@ -24,6 +24,8 @@ export interface AthleteWorkout {
   position: number;
   title: string;
   description: string;
+  warmup: string;
+  cooldown: string;
   assignmentId: string | null;
   sourceProgramId: string | null;
   sourceWorkoutId: string | null;

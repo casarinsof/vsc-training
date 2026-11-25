@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, ClipboardPaste, Copy, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { ClipboardPaste, Copy, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { AssignProgramDialog } from "@/components/AssignProgramDialog";
 import { InlineWorkoutEditor, uuid, uuidPattern } from "@/components/InlineWorkoutEditor";
-import { MenuItem, PlannerCell, PlannerGrid, PlannerWorkout } from "@/components/PlannerGrid";
+import { BandAdd, MenuItem, menuIcons, PlannerCell, PlannerGrid, PlannerWorkout, SelectionBar } from "@/components/PlannerGrid";
 import type { AthleteOption, ProgramOption } from "@/lib/athlete-types";
 import {
   addBlockToWorkout,
   addWorkoutToDay,
   clearDay,
+  cloneWorkout,
   countWeekBlocks,
   countWeekWorkouts,
   createBlock,
@@ -20,9 +21,7 @@ import {
   duplicateWeek,
   moveBlock,
   nextWorkoutName,
-  pasteWorkoutsIntoDay,
   removeBlockFromWorkout,
-  removeWorkout,
   renumberWeeks,
   trainingPrograms,
   updateBlockInWorkout,
@@ -54,6 +53,13 @@ function ensureUuids(program: TrainingProgram): TrainingProgram {
   return changed ? { ...program, weeks } : program;
 }
 
+function patchWorkout(week: ProgramWeek, workoutId: string, changes: Partial<Pick<Workout, "warmup" | "cooldown">>): ProgramWeek {
+  return {
+    ...week,
+    days: week.days.map((d) => ({ ...d, workouts: d.workouts.map((x) => (x.id === workoutId ? { ...x, ...changes } : x)) }))
+  };
+}
+
 export type ProgramAthletes = Record<string, Array<{ id: string; name: string }>>;
 
 interface ProgramEditorProps {
@@ -69,7 +75,10 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
   const seedPrograms = initialPrograms && initialPrograms.length > 0 ? initialPrograms : trainingPrograms;
   const [programs, setPrograms] = useState<TrainingProgram[]>(seedPrograms);
   const [activeProgramId, setActiveProgramId] = useState(seedPrograms[0]?.id ?? "");
-  const [clipboard, setClipboard] = useState<Workout[] | null>(null);
+  const [clipboard, setClipboard] = useState<{ items: Array<{ linear: number; workout: Workout }>; mode: "copy" | "cut" } | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [anchorId, setAnchorId] = useState<string | null>(null);
+  const [editorFull, setEditorFull] = useState(false);
   const [editing, setEditing] = useState<{ weekId: string; workoutId: string; focusBlockId?: string } | null>(null);
   const [menuDay, setMenuDay] = useState<string | null>(null);
   const [activeCell, setActiveCell] = useState<string | null>(null);
@@ -188,16 +197,97 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
     notify("Settimana eliminata");
   }
 
-  function handleCopyWorkouts(list: Workout[]) {
-    if (list.length === 0) return;
-    setClipboard(list);
-    notify(list.length === 1 ? `"${list[0].name}" copiato` : `${list.length} workout copiati`);
+  const locs = program.weeks.flatMap((w, wi) =>
+    w.days.flatMap((d, di) => d.workouts.map((workout) => ({ linear: wi * 7 + di, week: w, day: d, workout })))
+  );
+  const orderedIds = locs.map((l) => l.workout.id);
+  const selectedItems = locs.filter((l) => selected.includes(l.workout.id)).map((l) => ({ linear: l.linear, workout: l.workout }));
+  const linearOf = (weekId: string, dayId: string) => {
+    const wi = program.weeks.findIndex((w) => w.id === weekId);
+    const di = program.weeks[wi]?.days.findIndex((d) => d.id === dayId) ?? 0;
+    return wi * 7 + di;
+  };
+
+  useEffect(() => {
+    if (selected.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !editing) setSelected([]);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected.length, editing]);
+
+  function toggleSelect(id: string, shift: boolean) {
+    if (shift && anchorId && anchorId !== id) {
+      const a = orderedIds.indexOf(anchorId);
+      const b = orderedIds.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        const range = orderedIds.slice(Math.min(a, b), Math.max(a, b) + 1);
+        setSelected((cur) => [...new Set([...cur, ...range])]);
+        setAnchorId(id);
+        return;
+      }
+    }
+    setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+    setAnchorId(id);
   }
 
-  function handlePaste(weekId: string, dayId: string) {
+  function setClip(items: Array<{ linear: number; workout: Workout }>, mode: "copy" | "cut") {
+    if (items.length === 0) return;
+    setClipboard({ items, mode });
+    notify(items.length === 1 ? `"${items[0].workout.name}" ${mode === "cut" ? "tagliato" : "copiato"}` : `${items.length} workout ${mode === "cut" ? "tagliati" : "copiati"}`);
+  }
+
+  /** Copia o sposta gli allenamenti a partire dal giorno indicato, mantenendo le distanze. */
+  function place(items: Array<{ linear: number; workout: Workout }>, target: number, mode: "copy" | "move"): boolean {
+    if (items.length === 0) return false;
+    const min = Math.min(...items.map((i) => i.linear));
+    if (items.some((i) => Math.floor((target + i.linear - min) / 7) >= program.weeks.length)) {
+      notify("Non c’è abbastanza spazio: aggiungi altre settimane");
+      return false;
+    }
+    const ids = new Set(items.map((i) => i.workout.id));
+    updateProgram((p) => {
+      const weeks = p.weeks.map((w) => ({
+        ...w,
+        days: w.days.map((d) => ({ ...d, workouts: mode === "move" ? d.workouts.filter((x) => !ids.has(x.id)) : [...d.workouts] }))
+      }));
+      for (const item of items) {
+        const t = target + item.linear - min;
+        weeks[Math.floor(t / 7)].days[t % 7].workouts.push(mode === "copy" ? cloneWorkout(item.workout) : item.workout);
+      }
+      return { ...p, weeks };
+    });
+    return true;
+  }
+
+  function handlePaste(week: ProgramWeek, dayId: string) {
     if (!clipboard) return;
-    updateWeek(weekId, (current) => pasteWorkoutsIntoDay(current, dayId, clipboard));
-    notify(clipboard.length === 1 ? "Workout incollato" : "Workout incollati");
+    const ok = place(clipboard.items, linearOf(week.id, dayId), clipboard.mode === "cut" ? "move" : "copy");
+    if (!ok) return;
+    if (clipboard.mode === "cut") {
+      setClipboard(null);
+      setSelected([]);
+    }
+    notify(clipboard.mode === "cut" ? "Workout spostati" : clipboard.items.length === 1 ? "Workout incollato" : "Workout incollati");
+  }
+
+  function handleDrop(draggedId: string, week: ProgramWeek, dayId: string) {
+    const items = selected.includes(draggedId) ? selectedItems : locs.filter((l) => l.workout.id === draggedId).map((l) => ({ linear: l.linear, workout: l.workout }));
+    if (items.length === 1 && items[0].linear === linearOf(week.id, dayId)) return;
+    if (place(items, linearOf(week.id, dayId), "move")) notify(items.length === 1 ? "Workout spostato" : "Workout spostati");
+  }
+
+  function deleteWorkouts(ids: string[]) {
+    if (ids.length === 0) return;
+    const set = new Set(ids);
+    updateProgram((p) => ({
+      ...p,
+      weeks: p.weeks.map((w) => ({ ...w, days: w.days.map((d) => ({ ...d, workouts: d.workouts.filter((x) => !set.has(x.id)) })) }))
+    }));
+    if (editing && set.has(editing.workoutId)) setEditing(null);
+    setSelected((cur) => cur.filter((x) => !set.has(x)));
+    notify(ids.length === 1 ? "Workout eliminato" : "Workout eliminati");
   }
 
   function handleAddWorkout(week: ProgramWeek, dayId: string) {
@@ -211,7 +301,8 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
 
   function openWorkout(weekId: string, workoutId: string, blockId?: string) {
     if (editing?.workoutId === workoutId) {
-      if (blockId) document.querySelector<HTMLElement>(`[data-block-text="${blockId}"]`)?.focus();
+      const sel = blockId === "warmup" ? "[data-warmup]" : blockId === "cooldown" ? "[data-cooldown]" : blockId ? `[data-block-text="${blockId}"]` : null;
+      if (sel) document.querySelector<HTMLElement>(sel)?.focus();
       return;
     }
     setEditing({ weekId, workoutId, focusBlockId: blockId });
@@ -220,14 +311,10 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
   function closeEditing(reason: "done" | "esc" | "outside") {
     const id = editing?.workoutId;
     setEditing(null);
+    setEditorFull(false);
     if (id && reason !== "outside") {
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-wo-open="${id}"]`)?.focus());
     }
-  }
-
-  function handleDeleteWorkout(week: ProgramWeek, dayId: string, workoutId: string) {
-    updateWeek(week.id, (current) => removeWorkout(current, dayId, workoutId));
-    if (editing?.workoutId === workoutId) setEditing(null);
   }
 
   if (!program) {
@@ -241,6 +328,48 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
 
   const editingWeek = editing ? program.weeks.find((w) => w.id === editing.weekId) : undefined;
   const editingWorkout = editingWeek?.days.flatMap((d) => d.workouts).find((w) => w.id === editing?.workoutId);
+
+  const editingDayIdx =
+    editing && !editorFull
+      ? (() => {
+          const w = program.weeks.find((x) => x.id === editing.weekId);
+          const i = w?.days.findIndex((d) => d.workouts.some((x) => x.id === editing.workoutId)) ?? -1;
+          return i >= 0 ? i : null;
+        })()
+      : null;
+
+  function editorFor(week: ProgramWeek, workout: Workout) {
+    const day = week.days.find((d) => d.workouts.some((x) => x.id === workout.id));
+    return (
+      <InlineWorkoutEditor
+        key={workout.id}
+        workoutId={workout.id}
+        heading={`Sett. ${week.weekNumber} · ${dayNames[(day?.dayNumber ?? 1) - 1]}`}
+        title={workout.name}
+        description={workout.notes}
+        descriptionLabel="Note della sessione per l’atleta"
+        warmup={workout.warmup ?? ""}
+        cooldown={workout.cooldown ?? ""}
+        onWarmup={(warmup) => updateWeek(week.id, (c) => patchWorkout(c, workout.id, { warmup }))}
+        onCooldown={(cooldown) => updateWeek(week.id, (c) => patchWorkout(c, workout.id, { cooldown }))}
+        full={editorFull}
+        onToggleFull={() => setEditorFull((v) => !v)}
+        blocks={workout.blocks}
+        saveState={saveState === "idle" ? "saved" : saveState}
+        saveError="Errore di salvataggio"
+        focusBlockId={editing?.focusBlockId}
+        onClose={closeEditing}
+        onTitle={(name) => updateWeek(week.id, (c) => updateWorkout(c, workout.id, { name }))}
+        onDescription={(notes) => updateWeek(week.id, (c) => updateWorkout(c, workout.id, { notes }))}
+        onUpdateBlock={(id, changes) => updateWeek(week.id, (c) => updateBlockInWorkout(c, workout.id, id, changes))}
+        onAddBlock={(block) => updateWeek(week.id, (c) => addBlockToWorkout(c, workout.id, block))}
+        onRemoveBlock={(id) => updateWeek(week.id, (c) => removeBlockFromWorkout(c, workout.id, id))}
+        onMoveBlock={(from, to) =>
+          updateWeek(week.id, (c) => moveBlock(c, { workoutId: workout.id, index: from }, { workoutId: workout.id, index: to }))
+        }
+      />
+    );
+  }
 
   return (
     <div className="editor">
@@ -352,7 +481,7 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
             <div className="cal-topbar-right">
               {clipboard ? (
                 <span className="clipboard-hint">
-                  <ClipboardPaste size={14} /> {clipboard.length} negli appunti
+                  <ClipboardPaste size={14} /> {clipboard.items.length} {clipboard.mode === "cut" ? "da spostare" : "negli appunti"}
                   <button type="button" className="cal-clear" onClick={() => setClipboard(null)} aria-label="Svuota appunti">
                     <X size={12} />
                   </button>
@@ -363,41 +492,27 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
 
           <PlannerGrid
             ariaLabel="Settimane del programma"
+            wideDay={editingDayIdx}
+            selectMode={selected.length > 0}
             weeks={program.weeks.map((week) => ({
               key: week.id,
-              days: week.days.map((day) => ({ key: day.id })),
+              days: week.days.map((day) => ({
+                key: day.id,
+                band: `Giorno ${(week.weekNumber - 1) * 7 + day.dayNumber}`,
+                bandAction: (
+                  <BandAdd
+                    label={`Aggiungi un allenamento: ${dayNames[day.dayNumber - 1]}, settimana ${week.weekNumber}`}
+                    open={menuDay === day.id}
+                    onClick={() => setMenuDay(menuDay === day.id ? null : day.id)}
+                  />
+                )
+              })),
               expanded: (() => {
-                if (!editing || editing.weekId !== week.id) return undefined;
+                if (!editing || !editorFull || editing.weekId !== week.id) return undefined;
                 const day = week.days.find((d) => d.workouts.some((x) => x.id === editing.workoutId));
                 const workout = day?.workouts.find((x) => x.id === editing.workoutId);
                 if (!day || !workout) return undefined;
-                return {
-                  dayKey: day.id,
-                  node: (
-                    <InlineWorkoutEditor
-                      key={workout.id}
-                      heading={`Settimana ${week.weekNumber} · ${dayNames[day.dayNumber - 1]}`}
-                      title={workout.name}
-                      description={workout.notes}
-                      descriptionLabel="Note della sessione per l’atleta"
-                      blocks={workout.blocks}
-                      saveState={saveState === "idle" ? "saved" : saveState}
-                      saveError="Errore di salvataggio"
-                      focusBlockId={editing.focusBlockId}
-                      onClose={closeEditing}
-                      onTitle={(name) => updateWeek(week.id, (c) => updateWorkout(c, workout.id, { name }))}
-                      onDescription={(notes) => updateWeek(week.id, (c) => updateWorkout(c, workout.id, { notes }))}
-                      onUpdateBlock={(id, changes) => updateWeek(week.id, (c) => updateBlockInWorkout(c, workout.id, id, changes))}
-                      onAddBlock={(block) => updateWeek(week.id, (c) => addBlockToWorkout(c, workout.id, block))}
-                      onRemoveBlock={(id) => updateWeek(week.id, (c) => removeBlockFromWorkout(c, workout.id, id))}
-                      onMoveBlock={(from, to) =>
-                        updateWeek(week.id, (c) =>
-                          moveBlock(c, { workoutId: workout.id, index: from }, { workoutId: workout.id, index: to })
-                        )
-                      }
-                    />
-                  )
-                };
+                return { dayKey: day.id, node: editorFor(week, workout) };
               })(),
               title: (
                 <>
@@ -436,6 +551,7 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
               if (!week || !day) return null;
               const list = day.workouts;
               const label = `${dayNames[day.dayNumber - 1]}, settimana ${week.weekNumber}`;
+              const linear = linearOf(week.id, day.id);
               return (
                 <PlannerCell
                   key={day.id}
@@ -444,37 +560,54 @@ export function ProgramEditor({ initialPrograms, syncEnabled = false, assignOpti
                   editing={editing?.weekId === week.id && day.workouts.some((x) => x.id === editing.workoutId)}
                   onActivate={() => setActiveCell(day.id)}
                   menuOpen={menuDay === day.id}
-                  onToggleMenu={() => setMenuDay(menuDay === day.id ? null : day.id)}
                   menu={
-                    <MenuItem icon={<CalendarPlus size={14} />} onClick={() => handleAddWorkout(week, day.id)}>
+                    <MenuItem icon={menuIcons.empty} onClick={() => handleAddWorkout(week, day.id)}>
                       Aggiungi allenamento
                     </MenuItem>
                   }
                   canPaste={!!clipboard}
-                  onPaste={() => handlePaste(week.id, day.id)}
+                  onPaste={() => handlePaste(week, day.id)}
                   canCopy={list.length > 0}
-                  onCopy={() => handleCopyWorkouts(list)}
+                  onCopy={() => setClip(list.map((x) => ({ linear, workout: x })), "copy")}
                   canClear={list.length > 0}
                   onClear={() => updateWeek(week.id, (current) => clearDay(current, day.id))}
                   clearTitle="Svuota giornata"
-                  addLabel="Aggiungi un allenamento"
+                  onDropWorkout={(id) => handleDrop(id, week, day.id)}
                 >
-                  {list.map((workout) => (
-                    <PlannerWorkout
-                      key={workout.id}
-                      id={workout.id}
-                      selected={editing?.workoutId === workout.id}
-                      title={workout.name || "Senza titolo"}
-                      blocks={workout.blocks}
-                      onOpen={(blockId) => openWorkout(week.id, workout.id, blockId)}
-                      onCopy={() => handleCopyWorkouts([workout])}
-                      onDelete={() => handleDeleteWorkout(week, day.id, workout.id)}
-                    />
-                  ))}
+                  {list.map((workout) =>
+                    editing?.workoutId === workout.id && !editorFull ? (
+                      editorFor(week, workout)
+                    ) : (
+                      <PlannerWorkout
+                        key={workout.id}
+                        id={workout.id}
+                        editing={editing?.workoutId === workout.id}
+                        checked={selected.includes(workout.id)}
+                        onCheck={(shift) => toggleSelect(workout.id, shift)}
+                        title={workout.name || "Senza titolo"}
+                        warmup={workout.warmup}
+                        cooldown={workout.cooldown}
+                        blocks={workout.blocks.map((b) => ({ id: b.id, title: b.title, text: b.instructions }))}
+                        onOpen={(target) => openWorkout(week.id, workout.id, target)}
+                        onCopy={() => setClip([{ linear, workout }], "copy")}
+                        onDelete={() => deleteWorkouts([workout.id])}
+                      />
+                    )
+                  )}
                 </PlannerCell>
               );
             }}
           />
+
+          {selected.length > 0 ? (
+            <SelectionBar
+              count={selected.length}
+              onClear={() => setSelected([])}
+              onCopy={() => setClip(selectedItems, "copy")}
+              onCut={() => setClip(selectedItems, "cut")}
+              onDelete={() => deleteWorkouts(selected)}
+            />
+          ) : null}
         </section>
       </div>
 

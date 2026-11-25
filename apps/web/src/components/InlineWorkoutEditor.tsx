@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, GripVertical, Play, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, GripVertical, Maximize2, Minimize2, Move, Play, Plus, X } from "lucide-react";
+import { WORKOUT_DRAG_TYPE } from "@/components/PlannerGrid";
 import { blockLetter, createBlock, hasVideo, type WorkoutBlock } from "@vsc-training/shared";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
@@ -22,7 +23,16 @@ interface Props {
   title: string;
   description: string;
   descriptionLabel: string;
+  warmup: string;
+  cooldown: string;
+  onWarmup: (value: string) => void;
+  onCooldown: (value: string) => void;
   blocks: WorkoutBlock[];
+  /** Id dell'allenamento: serve per trascinarlo con ✥. */
+  workoutId: string;
+  full: boolean;
+  onToggleFull: () => void;
+  onHistory?: (block: WorkoutBlock, anchor: HTMLElement) => void;
   onTitle: (value: string) => void;
   onDescription: (value: string) => void;
   onUpdateBlock: (id: string, changes: Partial<WorkoutBlock>) => void;
@@ -45,6 +55,14 @@ export function InlineWorkoutEditor({
   title,
   description,
   descriptionLabel,
+  warmup,
+  cooldown,
+  onWarmup,
+  onCooldown,
+  workoutId,
+  full,
+  onToggleFull,
+  onHistory,
   blocks,
   onTitle,
   onDescription,
@@ -63,13 +81,22 @@ export function InlineWorkoutEditor({
   const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const [warmOpen, setWarmOpen] = useState(false);
+  const [coolOpen, setCoolOpen] = useState(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
   const q = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
 
   useEffect(() => {
-    const target = focusBlockId ? q(`[data-block-text="${focusBlockId}"]`) : q("[data-wo-title]");
+    const target =
+      focusBlockId === "warmup"
+        ? q("[data-warmup]")
+        : focusBlockId === "cooldown"
+          ? q("[data-cooldown]")
+          : focusBlockId
+            ? q(`[data-block-text="${focusBlockId}"]`)
+            : q("[data-wo-title]");
     target?.focus({ preventScroll: true });
     root.current?.closest<HTMLElement>(".cal-weekrow")?.scrollIntoView({ block: "start" });
     // solo all'apertura
@@ -77,18 +104,18 @@ export function InlineWorkoutEditor({
 
   useEffect(() => {
     if (!pendingFocus) return;
-    q(`[data-block-title="${pendingFocus}"]`)?.focus();
+    (pendingFocus === "warmup" || pendingFocus === "cooldown" ? q(`[data-${pendingFocus}]`) : q(`[data-block-title="${pendingFocus}"]`))?.focus();
     setPendingFocus(null);
-  }, [pendingFocus, blocks]);
+  }, [pendingFocus, blocks, warmOpen, coolOpen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector(".modal-backdrop")) closeRef.current("esc");
+      if (event.key === "Escape" && !document.querySelector(".modal-backdrop, .hist-pop")) closeRef.current("esc");
     };
     const onDown = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
       if (root.current?.contains(target)) return;
-      if (target.closest("[data-selected], .cal-tools, .cal-menu, .modal-backdrop, .toast")) return;
+      if (target.closest("[data-selected], .cal-tools, .cal-menu, .modal-backdrop, .toast, .hist-pop, .cal-selbar")) return;
       closeRef.current("outside");
     };
     window.addEventListener("keydown", onKey);
@@ -112,6 +139,21 @@ export function InlineWorkoutEditor({
         <span className={`ci-state ${saveState}`} role="status" aria-live="polite">
           {saveState === "saving" ? "Salvataggio…" : saveState === "error" ? (saveError ?? "Errore di salvataggio") : "Salvato"}
         </span>
+        <span
+          className="ci-icon"
+          draggable
+          title="Trascina per spostare l’allenamento"
+          aria-hidden="true"
+          onDragStart={(e) => {
+            e.dataTransfer.setData(WORKOUT_DRAG_TYPE, workoutId);
+            e.dataTransfer.effectAllowed = "move";
+          }}
+        >
+          <Move size={14} />
+        </span>
+        <button type="button" className="ci-icon" onClick={onToggleFull} title={full ? "Riduci alla colonna" : "Espandi a tutta larghezza"} aria-label={full ? "Riduci alla colonna" : "Espandi a tutta larghezza"} aria-pressed={full}>
+          {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+        </button>
         <button type="button" className="ci-done" onClick={() => onClose("done")}>Fatto</button>
       </div>
       {notice ? <p className="ci-notice">{notice}</p> : null}
@@ -143,6 +185,18 @@ export function InlineWorkoutEditor({
         />
       </div>
 
+      {warmup !== "" || warmOpen ? (
+        <div className="ci-sec">
+          <div className="ci-sec-head">
+            <b>Riscaldamento</b>
+            <button type="button" title="Rimuovi riscaldamento" aria-label="Rimuovi riscaldamento" onClick={() => { onWarmup(""); setWarmOpen(false); }}><X size={12} /></button>
+          </div>
+          <AutoTextarea data-warmup value={warmup} placeholder="Scrivi il riscaldamento" label="Riscaldamento" onChange={onWarmup} />
+        </div>
+      ) : (
+        <button type="button" className="ib-more" onClick={() => { setWarmOpen(true); setPendingFocus("warmup"); }}>+ Aggiungi riscaldamento</button>
+      )}
+
       <ol className="ci-blocks">
         {blocks.map((block, index) => (
           <BlockRow
@@ -161,6 +215,7 @@ export function InlineWorkoutEditor({
             onRemove={() => onRemoveBlock(block.id)}
             onMove={(delta) => onMoveBlock(index, index + delta)}
             extra={blockExtra?.(block)}
+            onHistory={onHistory ? (el) => onHistory(block, el) : undefined}
           />
         ))}
       </ol>
@@ -168,6 +223,18 @@ export function InlineWorkoutEditor({
       <button type="button" className="ci-add" onClick={addBlock}>
         <Plus size={14} /> Blocco
       </button>
+
+      {cooldown !== "" || coolOpen ? (
+        <div className="ci-sec">
+          <div className="ci-sec-head">
+            <b>Defaticamento</b>
+            <button type="button" title="Rimuovi defaticamento" aria-label="Rimuovi defaticamento" onClick={() => { onCooldown(""); setCoolOpen(false); }}><X size={12} /></button>
+          </div>
+          <AutoTextarea data-cooldown value={cooldown} placeholder="Scrivi il defaticamento" label="Defaticamento" onChange={onCooldown} />
+        </div>
+      ) : (
+        <button type="button" className="ib-more" onClick={() => { setCoolOpen(true); setPendingFocus("cooldown"); }}>+ Aggiungi defaticamento</button>
+      )}
 
       {footer}
     </div>
@@ -185,7 +252,8 @@ function BlockRow({
   onUpdate,
   onRemove,
   onMove,
-  extra
+  extra,
+  onHistory
 }: {
   block: WorkoutBlock;
   index: number;
@@ -198,6 +266,7 @@ function BlockRow({
   onRemove: () => void;
   onMove: (delta: -1 | 1) => void;
   extra?: ReactNode;
+  onHistory?: (anchor: HTMLElement) => void;
 }) {
   const [videoOpen, setVideoOpen] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -239,6 +308,11 @@ function BlockRow({
           }}
         />
         <div className="ib-actions">
+          {onHistory && block.title.trim() ? (
+            <button type="button" className="hist" title="Storico dell’esercizio" aria-label={`Storico: ${block.title}`} onClick={(e) => onHistory(e.currentTarget)}>
+              <Clock size={13} />
+            </button>
+          ) : null}
           <button type="button" title="Sposta su" aria-label={`Sposta il blocco ${blockLetter(index)} su`} disabled={index === 0} onClick={() => onMove(-1)}>
             <ArrowUp size={13} />
           </button>
@@ -286,5 +360,31 @@ function BlockRow({
       </div>
       {extra}
     </li>
+  );
+}
+
+/** Casella di testo che cresce con il contenuto. */
+export function AutoTextarea({
+  value,
+  onChange,
+  placeholder,
+  label,
+  ...rest
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  label: string;
+  [key: `data-${string}`]: string | boolean | undefined;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(64, el.scrollHeight + 2)}px`;
+  }, [value]);
+  return (
+    <textarea ref={ref} className="ib-text" value={value} placeholder={placeholder} aria-label={label} onChange={(e) => onChange(e.target.value)} {...rest} />
   );
 }

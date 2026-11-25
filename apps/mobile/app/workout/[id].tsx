@@ -146,6 +146,13 @@ export default function WorkoutDetailScreen() {
 
             {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
 
+            {workout.warmup.trim() ? (
+              <View style={styles.intro}>
+                <Text style={styles.introLabel}>Riscaldamento</Text>
+                <Text style={styles.introText}>{workout.warmup}</Text>
+              </View>
+            ) : null}
+
             {workout.blocks.map((block, i) => (
               <BlockCard
                 key={block.id}
@@ -154,6 +161,13 @@ export default function WorkoutDetailScreen() {
                 onSave={(result, completed) => saveBlock(block, result, completed)}
               />
             ))}
+
+            {workout.cooldown.trim() ? (
+              <View style={styles.intro}>
+                <Text style={styles.introLabel}>Defaticamento</Text>
+                <Text style={styles.introText}>{workout.cooldown}</Text>
+              </View>
+            ) : null}
 
             {workout.completedAt ? (
               <View>

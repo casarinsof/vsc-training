@@ -16,6 +16,8 @@ export async function PATCH(request: Request, context: Ctx) {
     description?: unknown;
     scheduledOn?: unknown;
     position?: unknown;
+    warmup?: unknown;
+    cooldown?: unknown;
   } | null;
   const update: Record<string, unknown> = {};
   if (body?.title !== undefined) {
@@ -25,6 +27,13 @@ export async function PATCH(request: Request, context: Ctx) {
   if (body?.description !== undefined) {
     if (typeof body.description !== "string" || body.description.length > 5000) return fail("Descrizione non valida");
     update.description = body.description;
+  }
+  for (const [key, label] of [["warmup", "Riscaldamento"], ["cooldown", "Defaticamento"]] as const) {
+    const v = body?.[key];
+    if (v !== undefined) {
+      if (typeof v !== "string" || v.length > 5000) return fail(`${label} non valido`);
+      update[key] = v;
+    }
   }
   if (body?.scheduledOn !== undefined) {
     if (!isIsoDate(body.scheduledOn)) return fail("Data non valida");

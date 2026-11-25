@@ -30,13 +30,15 @@ interface WorkoutRow {
   completed_at: string | null;
   session_rpe: number | string | null;
   athlete_feedback: string | null;
+  warmup?: string | null;
+  cooldown?: string | null;
   duration_minutes: number | null;
   created_at: string;
   athlete_workout_blocks: BlockRow[] | null;
 }
 
 const SELECT =
-  "id,athlete_id,coach_id,scheduled_on,position,title,description,assignment_id,source_program_id,source_workout_id,started_at,completed_at,session_rpe,athlete_feedback,duration_minutes,created_at," +
+  "id,athlete_id,coach_id,scheduled_on,position,title,description,assignment_id,source_program_id,source_workout_id,started_at,completed_at,session_rpe,athlete_feedback,warmup,cooldown,duration_minutes,created_at," +
   "athlete_workout_blocks(id,position,title,kind,instructions,rpe,notes,video_url,result,completed,result_at)";
 
 const kinds: BlockKind[] = ["single", "superset", "circuit"];
@@ -78,6 +80,8 @@ function mapWorkout(r: WorkoutRow): AthleteWorkout {
     completedAt: r.completed_at,
     sessionRpe: r.session_rpe === null ? null : Number(r.session_rpe),
     athleteFeedback: r.athlete_feedback ?? "",
+    warmup: r.warmup ?? "",
+    cooldown: r.cooldown ?? "",
     durationMinutes: r.duration_minutes,
     blocks: [...(r.athlete_workout_blocks ?? [])].sort((a, b) => a.position - b.position).map(mapBlock)
   };

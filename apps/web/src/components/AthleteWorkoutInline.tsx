@@ -10,6 +10,9 @@ interface Props {
   workout: AthleteWorkout;
   heading: string;
   focusBlockId?: string | null;
+  full: boolean;
+  onToggleFull: () => void;
+  onHistory?: (title: string, before: string, anchor: HTMLElement) => void;
   onClose: (reason: CloseReason) => void;
   onSaved: (workout: AthleteWorkout) => void;
   onMoved: () => void;
@@ -38,17 +41,19 @@ const fmtTime = (value: string) =>
   new Date(value).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Modifica in linea di un allenamento dell'atleta, con salvataggio automatico. */
-export function AthleteWorkoutInline({ workout, heading, focusBlockId, onClose, onSaved, onMoved, onError }: Props) {
+export function AthleteWorkoutInline({ workout, heading, focusBlockId, full, onToggleFull, onHistory, onClose, onSaved, onMoved, onError }: Props) {
   const [title, setTitle] = useState(workout.title);
   const [description, setDescription] = useState(workout.description);
+  const [warmup, setWarmup] = useState(workout.warmup ?? "");
+  const [cooldown, setCooldown] = useState(workout.cooldown ?? "");
   const [blocks, setBlocks] = useState<WorkoutBlock[]>(() => toEditable(workout));
   const [state, setState] = useState<SaveState>("idle");
   const [errorText, setErrorText] = useState("");
   const [moveDate, setMoveDate] = useState(workout.scheduledOn);
 
-  const latest = useRef({ title, description, blocks });
-  latest.current = { title, description, blocks };
-  const saved = useRef({ title: workout.title, description: workout.description, blocks: JSON.stringify(toEditable(workout)) });
+  const latest = useRef({ title, description, warmup, cooldown, blocks });
+  latest.current = { title, description, warmup, cooldown, blocks };
+  const saved = useRef({ title: workout.title, description: workout.description, warmup: workout.warmup ?? "", cooldown: workout.cooldown ?? "", blocks: JSON.stringify(toEditable(workout)) });
   const idMap = useRef(new Map<string, string>());
   const known = useRef(new Set(workout.blocks.map((b) => b.id)));
   const dirty = useRef(false);
@@ -72,10 +77,19 @@ export function AthleteWorkoutInline({ workout, heading, focusBlockId, onClose, 
     const snap = latest.current;
     try {
       let result: AthleteWorkout | null = null;
-      if (snap.title !== saved.current.title || snap.description !== saved.current.description) {
-        result = await call(`/api/athlete-workouts/${workout.id}`, "PATCH", { title: snap.title, description: snap.description });
-        saved.current.title = snap.title;
-        saved.current.description = snap.description;
+      if (
+        snap.title !== saved.current.title ||
+        snap.description !== saved.current.description ||
+        snap.warmup !== saved.current.warmup ||
+        snap.cooldown !== saved.current.cooldown
+      ) {
+        result = await call(`/api/athlete-workouts/${workout.id}`, "PATCH", {
+          title: snap.title,
+          description: snap.description,
+          warmup: snap.warmup,
+          cooldown: snap.cooldown
+        });
+        saved.current = { ...saved.current, title: snap.title, description: snap.description, warmup: snap.warmup, cooldown: snap.cooldown };
       }
       const json = JSON.stringify(snap.blocks);
       if (json !== saved.current.blocks) {
@@ -152,6 +166,16 @@ export function AthleteWorkoutInline({ workout, heading, focusBlockId, onClose, 
       title={title}
       description={description}
       descriptionLabel="Descrizione per l’atleta"
+      warmup={warmup}
+      cooldown={cooldown}
+      onWarmup={(v) => { setWarmup(v); change(); }}
+      onCooldown={(v) => { setCooldown(v); change(); }}
+      workoutId={workout.id}
+      full={full}
+      onToggleFull={() => {
+        void save().then(() => onToggleFull());
+      }}
+      onHistory={onHistory ? (block, el) => onHistory(block.title, workout.scheduledOn, el) : undefined}
       blocks={blocks}
       saveState={state}
       saveError={errorText}

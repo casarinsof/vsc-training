@@ -70,10 +70,12 @@ begin
   for v_wk in 1..5 loop
     for v_day in select unnest(array[1,3,5]) loop
       v_w := gen_random_uuid();
-      insert into public.workouts (id, program_id, title, week_number, day_number, sort_order)
+      insert into public.workouts (id, program_id, title, week_number, day_number, sort_order, warmup, cooldown)
       values (v_w, program_id,
         case v_day when 1 then 'Lower Body' when 3 then 'Upper Body' else 'Full Body + Conditioning' end,
-        v_wk, v_day, 0);
+        v_wk, v_day, 0,
+        case v_day when 1 then E'5'' bici + mobilità anca/caviglia\n2 serie leggere di squat' when 3 then E'Mobilità spalle con elastico\n2x10 face pull leggeri' else E'5'' corda + dinamici' end,
+        case v_day when 1 then E'Stretching quadricipiti e glutei 5''' when 3 then E'Stretching pettorali e dorsali 5''' else '' end);
 
       if v_day = 1 then
         insert into public.workout_blocks (workout_id, position, title, kind, instructions, rpe, video_url) values

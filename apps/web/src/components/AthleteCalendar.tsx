@@ -1,15 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  CalendarPlus,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ClipboardPaste,
-  Library,
-  X
-} from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, X } from "lucide-react";
+import Link from "next/link";
 import {
   addDays,
   groupByDate,
@@ -19,7 +12,8 @@ import {
   workoutStatus,
   type AthleteWorkout
 } from "@vsc-training/shared";
-import { MenuItem, PlannerCell, PlannerGrid, PlannerWorkout } from "@/components/PlannerGrid";
+import { BandAdd, MenuItem, menuIcons, PlannerCell, PlannerGrid, PlannerWorkout, SelectionBar } from "@/components/PlannerGrid";
+import { ExerciseHistory } from "@/components/ExerciseHistory";
 import { AthleteWorkoutInline } from "@/components/AthleteWorkoutInline";
 
 interface LibraryProgram {
@@ -46,7 +40,6 @@ async function api(url: string, method = "GET", body?: unknown): Promise<{ statu
 
 const statusLabels = { completed: "Completato", missed: "Saltato", upcoming: "In programma" } as const;
 const CHUNK_WEEKS = 8;
-const MAX_BLOCKS_SHOWN = 4;
 
 function longDate(iso: string): string {
   const { year, month, day } = parseIso(iso);
@@ -69,14 +62,19 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
   const [topWeek, setTopWeek] = useState("");
   const [workouts, setWorkouts] = useState<Map<string, AthleteWorkout>>(new Map());
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
-  const [clipboard, setClipboard] = useState<{ ids: string[]; label: string } | null>(null);
+  const [message, setMessage] = useState<{ type: "ok" | "error"; text: string; href?: string; linkText?: string } | null>(null);
+  const [clipboard, setClipboard] = useState<{ ids: string[]; label: string; mode: "copy" | "cut" } | null>(null);
   const [menuDate, setMenuDate] = useState<string | null>(null);
   const [todayMenu, setTodayMenu] = useState(false);
   const [activeCell, setActiveCell] = useState<string | null>(null);
   const [libraryDate, setLibraryDate] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; focusBlockId?: string } | null>(null);
-  const [deleting, setDeleting] = useState<{ list: AthleteWorkout[]; needsConfirm: boolean } | null>(null);
+  const [deleting, setDeleting] = useState<{ ids: string[]; names: string; needsConfirm: boolean; loggedCount?: number } | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [anchorId, setAnchorId] = useState<string | null>(null);
+  const [history, setHistory] = useState<{ title: string; before: string; rect: DOMRect } | null>(null);
+  const [saveLib, setSaveLib] = useState<string | null>(null);
+  const [editorFull, setEditorFull] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -203,7 +201,7 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
 
   useEffect(() => {
     if (!message || message.type === "error") return;
-    const t = window.setTimeout(() => setMessage(null), 3000);
+    const t = window.setTimeout(() => setMessage(null), message.href ? 8000 : 3000);
     return () => window.clearTimeout(t);
   }, [message]);
 
@@ -242,6 +240,39 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
     jump(addDays(topWeek || todayWeek, delta * 7));
   }
 
+  const ordered = useMemo(
+    () =>
+      [...workouts.values()].sort((a, b) => a.scheduledOn.localeCompare(b.scheduledOn) || a.position - b.position || a.id.localeCompare(b.id)),
+    [workouts]
+  );
+  const orderedIds = useMemo(() => ordered.map((w) => w.id), [ordered]);
+  const selectedOrdered = orderedIds.filter((id) => selected.includes(id));
+  const editingWorkout = editing ? workouts.get(editing.id) : undefined;
+
+  useEffect(() => {
+    if (selected.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !editing && !document.querySelector(".modal-backdrop, .hist-pop")) setSelected([]);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected.length, editing]);
+
+  function toggleSelect(id: string, shift: boolean) {
+    if (shift && anchorId && anchorId !== id) {
+      const a = orderedIds.indexOf(anchorId);
+      const b = orderedIds.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        const range = orderedIds.slice(Math.min(a, b), Math.max(a, b) + 1);
+        setSelected((cur) => [...new Set([...cur, ...range])]);
+        setAnchorId(id);
+        return;
+      }
+    }
+    setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+    setAnchorId(id);
+  }
+
   async function addEmpty(date: string) {
     setMenuDate(null);
     setBusy(true);
@@ -263,80 +294,127 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
     await reload();
   }
 
-  function copyWorkouts(list: AthleteWorkout[], label: string) {
-    if (list.length === 0) return;
-    setClipboard({ ids: list.map((w) => w.id), label });
-    setMessage({ type: "ok", text: `${label} copiat${list.length === 1 ? "o" : "i"}` });
+  function setClip(ids: string[], mode: "copy" | "cut") {
+    if (ids.length === 0) return;
+    const label = `${ids.length} allenament${ids.length === 1 ? "o" : "i"}`;
+    setClipboard({ ids, label, mode });
+    setMessage({ type: "ok", text: `${label} ${mode === "cut" ? "tagliat" : "copiat"}${ids.length === 1 ? "o" : "i"}` });
   }
 
   async function paste(date: string) {
     if (!clipboard) return;
     setBusy(true);
-    const { data } = await api("/api/athlete-workouts/copy", "POST", {
-      ids: clipboard.ids,
-      targetAthleteId: athleteId,
-      targetDate: date
-    });
+    const cut = clipboard.mode === "cut";
+    const { data } = await api(cut ? "/api/athlete-workouts/move" : "/api/athlete-workouts/copy", "POST", cut
+      ? { ids: clipboard.ids, targetDate: date }
+      : { ids: clipboard.ids, targetAthleteId: athleteId, targetDate: date });
     setBusy(false);
     if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Incolla non riuscito." });
-    setMessage({ type: "ok", text: "Allenamenti incollati" });
+    if (cut) {
+      setClipboard(null);
+      setSelected([]);
+    }
+    setMessage({ type: "ok", text: cut ? "Allenamenti spostati" : "Allenamenti incollati" });
     await reload();
+  }
+
+  async function dropWorkout(draggedId: string, date: string) {
+    const ids = selected.includes(draggedId) ? selectedOrdered : [draggedId];
+    const first = workouts.get(ids[0]);
+    if (ids.length === 1 && first?.scheduledOn === date) return;
+    setBusy(true);
+    const { data } = await api("/api/athlete-workouts/move", "POST", { ids, targetDate: date });
+    setBusy(false);
+    if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Spostamento non riuscito." });
+    setMessage({ type: "ok", text: ids.length === 1 ? "Allenamento spostato" : "Allenamenti spostati" });
+    await reload();
+  }
+
+  function askDelete(list: AthleteWorkout[]) {
+    if (list.length === 0) return;
+    setDeleting({ ids: list.map((w) => w.id), names: list.map((w) => `“${w.title || "Senza titolo"}”`).join(", "), needsConfirm: false });
   }
 
   async function confirmDelete() {
     if (!deleting) return;
     setBusy(true);
-    const logged: AthleteWorkout[] = [];
-    let failed = "";
-    const removed: string[] = [];
-    for (const w of deleting.list) {
-      const { status, data } = await api(
-        `/api/athlete-workouts/${w.id}${deleting.needsConfirm ? "?confirm=1" : ""}`,
-        "DELETE"
-      );
-      if (status === 409 && !deleting.needsConfirm) logged.push(w);
-      else if (!data.ok) failed = data.error ?? "Eliminazione non riuscita.";
-      else removed.push(w.id);
-    }
+    const { status, data } = await api("/api/athlete-workouts/bulk-delete", "POST", {
+      ids: deleting.ids,
+      ...(deleting.needsConfirm ? { confirm: true } : {})
+    });
     setBusy(false);
-    if (removed.length) {
-      if (editing && removed.includes(editing.id)) setEditing(null);
-      setClipboard((c) => (c ? { ...c, ids: c.ids.filter((id) => !removed.includes(id)) } : c));
-      await reload();
-    }
-    if (logged.length) {
-      setDeleting({ list: logged, needsConfirm: true });
+    if (status === 409 && !deleting.needsConfirm) {
+      setDeleting({ ...deleting, needsConfirm: true, loggedCount: Number(data.loggedCount) || undefined });
       return;
     }
+    const ids = deleting.ids;
     setDeleting(null);
-    setMessage(
-      failed
-        ? { type: "error", text: failed }
-        : { type: "ok", text: removed.length === 1 ? "Allenamento eliminato" : "Allenamenti eliminati" }
-    );
+    if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Eliminazione non riuscita." });
+    if (editing && ids.includes(editing.id)) setEditing(null);
+    setSelected((cur) => cur.filter((x) => !ids.includes(x)));
+    setClipboard((c) => (c ? { ...c, ids: c.ids.filter((id) => !ids.includes(id)) } : c));
+    setMessage({ type: "ok", text: ids.length === 1 ? "Allenamento eliminato" : "Allenamenti eliminati" });
+    await reload();
   }
 
-  const editingWorkout = editing ? workouts.get(editing.id) : undefined;
+  async function saveToLibrary(name: string) {
+    setBusy(true);
+    const { data } = await api("/api/programs/from-workouts", "POST", { ids: selectedOrdered, name });
+    setBusy(false);
+    if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Salvataggio non riuscito." });
+    setSaveLib(null);
+    setSelected([]);
+    setMessage({ type: "ok", text: `Programma “${String(data.programName ?? name)}” creato.`, href: "/programmi", linkText: "Apri Programmi" });
+  }
 
-  function openWorkout(id: string, blockId?: string) {
+  function openWorkout(id: string, target?: string) {
     if (editing?.id === id) {
-      if (blockId) document.querySelector<HTMLElement>(`[data-block-text="${blockId}"]`)?.focus();
+      const sel = target === "warmup" ? "[data-warmup]" : target === "cooldown" ? "[data-cooldown]" : target ? `[data-block-text="${target}"]` : null;
+      if (sel) document.querySelector<HTMLElement>(sel)?.focus();
       return;
     }
-    setEditing({ id, focusBlockId: blockId });
+    setEditing({ id, focusBlockId: target });
   }
 
   function closeEditing(reason: "done" | "esc" | "outside") {
     const id = editing?.id;
     setEditing(null);
+    setEditorFull(false);
     if (id && reason !== "outside") {
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-wo-open="${id}"]`)?.focus());
     }
   }
 
-  const deleteNames = deleting
-    ? deleting.list.map((w) => `“${w.title || "Senza titolo"}”`).join(", ")
-    : "";
+  function editorFor(w: AthleteWorkout) {
+    return (
+      <AthleteWorkoutInline
+        key={w.id}
+        workout={w}
+        heading={longDate(w.scheduledOn)}
+        focusBlockId={editing?.focusBlockId}
+        full={editorFull}
+        onToggleFull={() => setEditorFull((v) => !v)}
+        onHistory={(title, before, el) => setHistory({ title, before, rect: el.getBoundingClientRect() })}
+        onClose={closeEditing}
+        onSaved={(saved) => setWorkouts((m) => new Map(m).set(saved.id, saved))}
+        onMoved={() => {
+          setEditing(null);
+          setMessage({ type: "ok", text: "Allenamento spostato" });
+          void reload();
+        }}
+        onError={(text) => setMessage({ type: "error", text })}
+      />
+    );
+  }
+
+  const monthLabelText = monthLabel;
+  const wideDay =
+    editingWorkout && !editorFull
+      ? (() => {
+          const p = parseIso(editingWorkout.scheduledOn);
+          return (new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() + 6) % 7;
+        })()
+      : null;
 
   return (
     <section className="cal-planner" aria-label={`Calendario di ${athleteName}`}>
@@ -359,16 +437,17 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
         <button type="button" className="cal-arrow" onClick={() => shiftWeeks(4)} aria-label="4 settimane avanti">
           <ChevronRight size={18} />
         </button>
-        <h2 aria-live="polite">{monthLabel}</h2>
+        <h2 aria-live="polite">{monthLabelText}</h2>
         <div className="cal-topbar-right">
           {message ? (
             <span className={message.type === "ok" ? "form-ok" : "form-error"} role={message.type === "error" ? "alert" : "status"}>
-              {message.text}
+              {message.text}{" "}
+              {message.href ? <Link href={message.href}>{message.linkText ?? "Apri"}</Link> : null}
             </span>
           ) : null}
           {clipboard && clipboard.ids.length > 0 ? (
             <span className="clipboard-hint">
-              <ClipboardPaste size={14} /> {clipboard.ids.length} negli appunti
+              <ClipboardPaste size={14} /> {clipboard.ids.length} {clipboard.mode === "cut" ? "da spostare" : "negli appunti"}
               <button type="button" className="cal-clear" onClick={() => setClipboard(null)} aria-label="Svuota appunti">
                 <X size={12} />
               </button>
@@ -383,34 +462,25 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
         dowRef={dowRef}
         onScroll={onScroll}
         ariaLabel="Calendario degli allenamenti"
+        wideDay={wideDay}
+        selectMode={selected.length > 0}
         weeks={weeks.map((week) => ({
           key: week,
           expanded:
-            editingWorkout && startOfWeekMonday(editingWorkout.scheduledOn) === week
-              ? {
-                  dayKey: editingWorkout.scheduledOn,
-                  node: (
-                    <AthleteWorkoutInline
-                      key={editingWorkout.id}
-                      workout={editingWorkout}
-                      heading={longDate(editingWorkout.scheduledOn)}
-                      focusBlockId={editing?.focusBlockId}
-                      onClose={closeEditing}
-                      onSaved={(saved) => setWorkouts((m) => new Map(m).set(saved.id, saved))}
-                      onMoved={() => {
-                        setEditing(null);
-                        setMessage({ type: "ok", text: "Allenamento spostato" });
-                        void reload();
-                      }}
-                      onError={(text) => setMessage({ type: "error", text })}
-                    />
-                  )
-                }
+            editingWorkout && editorFull && startOfWeekMonday(editingWorkout.scheduledOn) === week
+              ? { dayKey: editingWorkout.scheduledOn, node: editorFor(editingWorkout) }
               : undefined,
           days: Array.from({ length: 7 }, (_, i) => {
             const date = addDays(week, i);
             const day = parseIso(date).day;
-            return { key: date, today: date === today, band: day === 1 ? `1 ${monthShort(date)}` : day };
+            return {
+              key: date,
+              today: date === today,
+              band: day === 1 ? `1 ${monthShort(date)}` : day,
+              bandAction: (
+                <BandAdd label={`Aggiungi un allenamento: ${longDate(date)}`} open={menuDate === date} onClick={() => setMenuDate(menuDate === date ? null : date)} />
+              )
+            };
           })
         }))}
         renderCell={(_, d) => {
@@ -426,36 +496,50 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
               editing={!!editingWorkout && editingWorkout.scheduledOn === date}
               onActivate={() => setActiveCell(date)}
               menuOpen={menuDate === date}
-              onToggleMenu={() => setMenuDate(menuDate === date ? null : date)}
               menu={
                 <>
-                  <MenuItem icon={<CalendarPlus size={14} />} onClick={() => addEmpty(date)}>Allenamento vuoto</MenuItem>
-                  <MenuItem icon={<Library size={14} />} onClick={() => { setMenuDate(null); setLibraryDate(date); }}>Dalla libreria</MenuItem>
+                  <MenuItem icon={menuIcons.empty} onClick={() => addEmpty(date)}>Allenamento vuoto</MenuItem>
+                  <MenuItem icon={menuIcons.library} onClick={() => { setMenuDate(null); setLibraryDate(date); }}>Dalla libreria</MenuItem>
                 </>
               }
               canPaste={!!clipboard && clipboard.ids.length > 0 && !busy}
               onPaste={() => paste(date)}
               canCopy={list.length > 0}
-              onCopy={() => copyWorkouts(list, `${list.length} allenament${list.length === 1 ? "o" : "i"}`)}
+              onCopy={() => setClip(list.map((w) => w.id), "copy")}
               canClear={list.length > 0}
-              onClear={() => setDeleting({ list, needsConfirm: false })}
+              onClear={() => askDelete(list)}
               clearTitle="Elimina giornata"
+              onDropWorkout={(id) => void dropWorkout(id, date)}
             >
               {list.map((w) => {
+                if (editing?.id === w.id && !editorFull) return editorFor(w);
                 const status = workoutStatus(w, today);
                 const title = w.title || "Senza titolo";
                 return (
                   <PlannerWorkout
                     key={w.id}
+                    id={w.id}
+                    editing={editing?.id === w.id}
+                    checked={selected.includes(w.id)}
+                    onCheck={(shift) => toggleSelect(w.id, shift)}
                     title={title}
                     status={status}
                     statusLabel={statusLabels[status]}
-                    blocks={w.blocks}
-                    selected={editing?.id === w.id}
-                    id={w.id}
-                    onOpen={(blockId) => openWorkout(w.id, blockId)}
-                    onCopy={() => copyWorkouts([w], `“${title}”`)}
-                    onDelete={() => setDeleting({ list: [w], needsConfirm: false })}
+                    warmup={w.warmup}
+                    cooldown={w.cooldown}
+                    blocks={w.blocks.map((b) => ({ id: b.id, title: b.title, text: b.instructions, result: b.result, completed: b.completed }))}
+                    footer={
+                      w.completedAt && (w.sessionRpe !== null || w.athleteFeedback) ? (
+                        <div className="cal-log">
+                          {w.sessionRpe !== null ? <b>RPE {String(w.sessionRpe).replace(".", ",")}</b> : null}
+                          {w.athleteFeedback ? <span>“{w.athleteFeedback}”</span> : null}
+                        </div>
+                      ) : null
+                    }
+                    onOpen={(target) => openWorkout(w.id, target)}
+                    onCopy={() => setClip([w.id], "copy")}
+                    onDelete={() => askDelete([w])}
+                    onHistory={(blockTitle, el) => setHistory({ title: blockTitle, before: w.scheduledOn, rect: el.getBoundingClientRect() })}
                   />
                 );
               })}
@@ -464,23 +548,68 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
         }}
       />
 
+      {selected.length > 0 ? (
+        <SelectionBar
+          count={selected.length}
+          onClear={() => setSelected([])}
+          onCopy={() => setClip(selectedOrdered, "copy")}
+          onCut={() => setClip(selectedOrdered, "cut")}
+          onSaveLibrary={() => setSaveLib("")}
+          onDelete={() => askDelete(selectedOrdered.map((id) => workouts.get(id)).filter((w): w is AthleteWorkout => !!w))}
+        />
+      ) : null}
+
+      {history ? (
+        <ExerciseHistory athleteId={athleteId} title={history.title} before={history.before} anchor={history.rect} onClose={() => setHistory(null)} />
+      ) : null}
+
       {libraryDate ? (
         <LibraryPicker date={libraryDate} busy={busy} onClose={() => setLibraryDate(null)} onPick={(id) => addFromLibrary(libraryDate, id)} />
+      ) : null}
+
+      {saveLib !== null ? (
+        <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setSaveLib(null)}>
+          <form
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="savelib-title"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (saveLib.trim()) void saveToLibrary(saveLib.trim());
+            }}
+          >
+            <div className="modal-head"><h2 id="savelib-title">Salva in libreria</h2></div>
+            <p className="muted">
+              Crea un programma con {selected.length === 1 ? "l’allenamento selezionato" : `i ${selected.length} allenamenti selezionati`}, mantenendo la distanza tra i giorni.
+            </p>
+            <label className="field">
+              Nome del programma
+              <input className="text-input" autoFocus value={saveLib} maxLength={120} onChange={(e) => setSaveLib(e.target.value)} />
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setSaveLib(null)}>Annulla</button>
+              <button type="submit" className="primary-button" disabled={busy || !saveLib.trim()}>Salva</button>
+            </div>
+          </form>
+        </div>
       ) : null}
 
       {deleting ? (
         <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setDeleting(null)}>
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="del-title">
             <div className="modal-head">
-              <h2 id="del-title">{deleting.list.length === 1 ? "Eliminare l’allenamento?" : `Eliminare ${deleting.list.length} allenamenti?`}</h2>
+              <h2 id="del-title">{deleting.ids.length === 1 ? "Eliminare l’allenamento?" : `Eliminare ${deleting.ids.length} allenamenti?`}</h2>
             </div>
             {deleting.needsConfirm ? (
               <p className="notice">
-                {deleteNames} contien{deleting.list.length === 1 ? "e" : "gono"} risultati registrati dall’atleta. Se
-                elimini, i risultati andranno persi.
+                {deleting.loggedCount
+                  ? `${deleting.loggedCount} ${deleting.loggedCount === 1 ? "allenamento contiene" : "allenamenti contengono"} risultati registrati dall’atleta. `
+                  : "Alcuni allenamenti contengono risultati registrati dall’atleta. "}
+                Se elimini, i risultati andranno persi.
               </p>
             ) : (
-              <p className="muted">{deleteNames} verr{deleting.list.length === 1 ? "à" : "anno"} rimoss{deleting.list.length === 1 ? "o" : "i"} dal calendario di {athleteName}.</p>
+              <p className="muted">{deleting.names} verr{deleting.ids.length === 1 ? "à" : "anno"} rimoss{deleting.ids.length === 1 ? "o" : "i"} dal calendario di {athleteName}.</p>
             )}
             <div className="modal-actions">
               <button type="button" className="secondary-button" onClick={() => setDeleting(null)}>Annulla</button>

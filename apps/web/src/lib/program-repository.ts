@@ -26,6 +26,8 @@ interface WorkoutRow {
   program_id: string;
   title: string;
   description: string | null;
+  warmup: string | null;
+  cooldown: string | null;
   week_number: number;
   day_number: number;
   sort_order: number;
@@ -127,6 +129,8 @@ function buildProgramFromRows(
       id: row.id,
       name: row.title,
       notes: row.description ?? "",
+      warmup: row.warmup ?? "",
+      cooldown: row.cooldown ?? "",
       blocks: (blocksByWorkout.get(row.id) ?? []).map((item) => item.block)
     };
 
@@ -167,7 +171,7 @@ export async function loadProgramsForEditor(context?: RepositoryContext): Promis
       .returns<AssignmentRow[]>(),
     supabase
       .from("workouts")
-      .select("id,program_id,title,description,week_number,day_number,sort_order")
+      .select("id,program_id,title,description,warmup,cooldown,week_number,day_number,sort_order")
       .in("program_id", programIds)
       .order("week_number", { ascending: true })
       .order("day_number", { ascending: true })
@@ -248,6 +252,8 @@ export async function saveProgramFromEditor(
         program_id: program.id,
         title: workout.name,
         description: workout.notes,
+        warmup: workout.warmup ?? "",
+        cooldown: workout.cooldown ?? "",
         week_number: week.weekNumber,
         day_number: day.dayNumber,
         sort_order: workoutIndex

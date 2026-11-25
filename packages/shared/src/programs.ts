@@ -30,6 +30,8 @@ export interface Workout {
   id: string;
   name: string;
   notes: string;
+  warmup?: string;
+  cooldown?: string;
   blocks: WorkoutBlock[];
 }
 

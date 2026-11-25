@@ -10,7 +10,7 @@ export const blockKinds: BlockKind[] = ["single", "superset", "circuit"];
 const BLOCK_COLS =
   "id,position,title,kind,instructions,rpe,notes,video_url,result,completed,result_at,created_at";
 const WORKOUT_COLS =
-  "id,athlete_id,coach_id,scheduled_on,position,title,description,assignment_id,source_program_id,source_workout_id,started_at,completed_at,session_rpe,athlete_feedback,duration_minutes,created_at";
+  "id,athlete_id,coach_id,scheduled_on,position,title,description,warmup,cooldown,assignment_id,source_program_id,source_workout_id,started_at,completed_at,session_rpe,athlete_feedback,duration_minutes,created_at";
 export const WORKOUT_SELECT = `${WORKOUT_COLS},athlete_workout_blocks(${BLOCK_COLS})`;
 
 type Row = Record<string, unknown>;
@@ -48,6 +48,8 @@ export function mapWorkout(r: Row): AthleteWorkout {
     position: r.position as number,
     title: r.title as string,
     description: r.description as string,
+    warmup: (r.warmup as string | null) ?? "",
+    cooldown: (r.cooldown as string | null) ?? "",
     assignmentId: (r.assignment_id as string | null) ?? null,
     sourceProgramId: (r.source_program_id as string | null) ?? null,
     sourceWorkoutId: (r.source_workout_id as string | null) ?? null,
