@@ -121,10 +121,10 @@ Con un dominio di produzione (es. `https://app.vsctraining.it`) si può fare in 
 | Google Play Console | 25 $ | una tantum | Gli account personali nuovi devono fare un **test chiuso con almeno 12 tester per 14 giorni di fila** prima della pubblicazione. Gli atleti possono fare da tester. |
 | Dominio (es. `vsctraining.it`) | circa 10–15 € | all'anno | Serve per la dashboard (`app.<dominio>`) e per le email (`noreply@<dominio>`). |
 | Supabase Pro | 25 $, circa 23 € | al mese | Comprende: 8 GB di database, 100 GB di file, 250 GB di traffico, backup giornalieri per 7 giorni, nessuna pausa. Il tetto di spesa è attivo di default: lasciarlo attivo. Include 10 $ di crediti di calcolo, che coprono l'istanza Micro. |
-| Hosting della dashboard (Cloudflare Workers) | 0 € | — | Piano gratuito: 100.000 richieste al giorno. Il piano gratuito di Vercel è per uso personale e non commerciale, quindi va evitato. Il Vercel Pro costa 20 $/mese. |
+| Hosting della dashboard (Cloudflare Workers) | 0 € (Free), **probabilmente 5 $, circa 4,6 €** (Paid) | al mese | Serve l'adattatore OpenNext (vedi passo 4). Il piano gratuito ha limiti stretti: 3 MiB compressi e 10 ms di calcolo per richiesta. Il piano gratuito di Vercel è per uso personale e non commerciale, quindi va evitato. Il Vercel Pro costa 20 $/mese. |
 | Email (Resend Free) | 0 € | — | 3.000 email al mese, 100 al giorno. Richiede il dominio verificato (SPF/DKIM/DMARC). |
 | Expo EAS Free | 0 € | — | 15 build Android e 15 iOS al mese, coda a bassa priorità, invio agli store incluso. |
-| **Totale** | **circa 32–33 €/mese** | — | Più i 25 $ una tantum di Google Play. |
+| **Totale** | **circa 32–33 €/mese**, oppure **circa 37 €/mese** con Workers Paid | — | Più i 25 $ una tantum di Google Play. |
 
 ### Chi crea cosa e cosa serve a noi
 
@@ -178,7 +178,17 @@ Con un dominio di produzione (es. `https://app.vsctraining.it`) si può fare in 
 - [ ] Verificare che i backup giornalieri siano attivi.
 
 **4. Dashboard web online (Cloudflare Workers)**
-- [ ] Adattare la dashboard (`apps/web`, Next.js 16) a Cloudflare con l'adattatore **OpenNext**. Prima verificare la compatibilità con la versione di Next in uso; se non è compatibile, valutare Vercel Pro (20 $/mese) o un'altra soluzione.
+
+*Cosa vuol dire "serve un adattatore":* la dashboard è fatta con Next.js, pensato per un server Node.js classico o per Vercel. Cloudflare Workers è un ambiente diverso, più leggero e quasi gratuito. L'adattatore **OpenNext** (`@opennextjs/cloudflare`) trasforma la dashboard compilata in un formato che Cloudflare sa eseguire. Il codice non va riscritto: cambiano solo la compilazione e la pubblicazione (`npx @opennextjs/cloudflare`, poi `wrangler deploy`).
+
+*Verificato il 27/11/2026 su opennext.js.org/cloudflare:*
+- ✅ **Next.js 16 è supportato** (tutte le versioni 16), con App Router, API, pagine generate sul server e middleware.
+- ⚠️ **`apps/web/src/proxy.ts`** (il controllo del login prima delle pagine): su Cloudflare il supporto è **sperimentale**, da `@opennextjs/cloudflare` 1.20.3 in poi. Va provato bene, in particolare il login, il logout, le pagine protette e il redirect a `/login`.
+- ⚠️ **Limiti del piano Workers Free:** dashboard compilata al massimo **3 MiB compressi** e **10 ms di calcolo per richiesta**. Una dashboard Next.js probabilmente li supera, quindi è quasi certo che servirà **Workers Paid a 5 $/mese (circa 4,6 €)**: 10 MiB e molto più calcolo. Il totale mensile sale a **circa 37 €**. La dimensione compressa la mostra `wrangler` dopo la build.
+- Alternative se Cloudflare dà problemi: **Vercel Pro** (20 $/mese, nessun adattatore) oppure un **piccolo server** (es. Hetzner, circa 4–5 €/mese, Next.js con `next start`, da mantenere: aggiornamenti, HTTPS, riavvii).
+
+- [ ] Aggiungere `@opennextjs/cloudflare` e `wrangler` ad `apps/web`, con la configurazione `wrangler.jsonc` / `open-next.config.ts`. Provare in locale con `opennextjs-cloudflare preview` **prima** di comprare qualcosa: login, `proxy.ts`, API, upload, dimensione compressa.
+- [ ] Scegliere il piano: Workers Free se rientra nei limiti, altrimenti Workers Paid (5 $/mese).
 - [ ] Collegare il repository GitHub per il deploy automatico a ogni push su `main`.
 - [ ] Variabili d'ambiente: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (**solo lato server**), `APP_URL=https://app.<dominio>`.
 - [ ] Collegare il dominio personalizzato `app.<dominio>`.
