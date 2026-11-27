@@ -7,7 +7,8 @@
     "userInterfaceStyle": "dark",
     "scheme": "vsctraining",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-video"
     ],
     "ios": {
       "supportsTablet": true,
