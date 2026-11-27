@@ -187,7 +187,7 @@ export function AthleteDetail({ athlete, initialDate }: { athlete: AthleteDetail
         </p>
       ) : null}
 
-      {tab === "programma" && <AthleteCalendar key={calendarKey} initialDate={initialDate} athleteId={athlete.id} athleteName={athlete.name} />}
+      {tab === "programma" && <AthleteCalendar athletes={athlete.options.athletes} key={calendarKey} initialDate={initialDate} athleteId={athlete.id} athleteName={athlete.name} />}
 
       {tab === "attivita" && (
         <section className="athlete-activity">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent, type ReactNode, type RefObject, type UIEventHandler } from "react";
-import { Bookmark, CalendarPlus, Check, ClipboardPaste, Clock, Copy, Scissors, Trash2, X, Library } from "lucide-react";
+import { Bookmark, CalendarPlus, Check, ClipboardPaste, Clock, Copy, Scissors, Trash2, Users, X, Library } from "lucide-react";
 import { blockLetter } from "@vsc-training/shared";
 
 const dowLabels = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"];
@@ -323,11 +323,12 @@ interface SelectionBarProps {
   onCopy: () => void;
   onCut: () => void;
   onSaveLibrary?: () => void;
+  onCopyToAthlete?: () => void;
   onDelete: () => void;
   onClear: () => void;
 }
 
-export function SelectionBar({ count, onCopy, onCut, onSaveLibrary, onDelete, onClear }: SelectionBarProps) {
+export function SelectionBar({ count, onCopy, onCut, onSaveLibrary, onCopyToAthlete, onDelete, onClear }: SelectionBarProps) {
   return (
     <div className="cal-selbar" role="toolbar" aria-label="Azioni sugli allenamenti selezionati">
       <strong>{count === 1 ? "1 allenamento selezionato" : `${count} allenamenti selezionati`}</strong>
@@ -335,6 +336,9 @@ export function SelectionBar({ count, onCopy, onCut, onSaveLibrary, onDelete, on
       <span className="sel-sep" />
       <button type="button" onClick={onCopy}><Copy size={14} /> Copia</button>
       <button type="button" onClick={onCut}><Scissors size={14} /> Taglia</button>
+      {onCopyToAthlete ? (
+        <button type="button" onClick={onCopyToAthlete}><Users size={14} /> Copia su altro atleta…</button>
+      ) : null}
       {onSaveLibrary ? (
         <button type="button" onClick={onSaveLibrary}><Library size={14} /> Salva in libreria</button>
       ) : null}

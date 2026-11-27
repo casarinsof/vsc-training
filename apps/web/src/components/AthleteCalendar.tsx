@@ -14,6 +14,7 @@ import {
 } from "@vsc-training/shared";
 import { BandAdd, MenuItem, menuIcons, PlannerCell, PlannerGrid, PlannerWorkout, SelectionBar } from "@/components/PlannerGrid";
 import { ExerciseHistory } from "@/components/ExerciseHistory";
+import { setPlannerClip, usePlannerClip } from "@/components/planner-clipboard";
 import { AthleteWorkoutInline } from "@/components/AthleteWorkoutInline";
 
 interface LibraryProgram {
@@ -55,7 +56,7 @@ function monthShort(iso: string): string {
   return new Date(year, month - 1, 1).toLocaleDateString("it-IT", { month: "short" }).replace(".", "");
 }
 
-export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athleteId: string; athleteName: string; initialDate?: string }) {
+export function AthleteCalendar({ athleteId, athleteName, initialDate, athletes }: { athleteId: string; athleteName: string; initialDate?: string; athletes?: Array<{ id: string; name: string }> }) {
   const [today, setToday] = useState("");
   const [win, setWin] = useState<{ first: string; count: number } | null>(null);
   const [anchor, setAnchor] = useState<{ week: string; n: number } | null>(null);
@@ -63,7 +64,8 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
   const [workouts, setWorkouts] = useState<Map<string, AthleteWorkout>>(new Map());
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string; href?: string; linkText?: string } | null>(null);
-  const [clipboard, setClipboard] = useState<{ ids: string[]; label: string; mode: "copy" | "cut" } | null>(null);
+  const clipboard = usePlannerClip();
+  const [copyToOpen, setCopyToOpen] = useState(false);
   const [menuDate, setMenuDate] = useState<string | null>(null);
   const [todayMenu, setTodayMenu] = useState(false);
   const [activeCell, setActiveCell] = useState<string | null>(null);
@@ -296,25 +298,46 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
 
   function setClip(ids: string[], mode: "copy" | "cut") {
     if (ids.length === 0) return;
+    const dates = ids.map((id) => workouts.get(id)?.scheduledOn).filter((d): d is string => !!d).sort();
+    setPlannerClip({ mode, sourceAthleteId: athleteId, sourceAthleteName: athleteName, ids, count: ids.length, earliestDate: dates[0] ?? "" });
     const label = `${ids.length} allenament${ids.length === 1 ? "o" : "i"}`;
-    setClipboard({ ids, label, mode });
     setMessage({ type: "ok", text: `${label} ${mode === "cut" ? "tagliat" : "copiat"}${ids.length === 1 ? "o" : "i"}` });
+  }
+
+  async function copyTo(targetAthleteId: string, date: string, ids: string[]) {
+    setBusy(true);
+    const { data } = await api("/api/athlete-workouts/copy", "POST", { ids, targetAthleteId, targetDate: date });
+    setBusy(false);
+    if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Copia non riuscita." });
+    setCopyToOpen(false);
+    setSelected([]);
+    setMessage({ type: "ok", text: ids.length === 1 ? "Allenamento copiato" : "Allenamenti copiati" });
+    if (targetAthleteId === athleteId) await reload();
   }
 
   async function paste(date: string) {
     if (!clipboard) return;
+    const sameAthlete = clipboard.sourceAthleteId === athleteId;
+    const cut = clipboard.mode === "cut" && sameAthlete;
     setBusy(true);
-    const cut = clipboard.mode === "cut";
     const { data } = await api(cut ? "/api/athlete-workouts/move" : "/api/athlete-workouts/copy", "POST", cut
       ? { ids: clipboard.ids, targetDate: date }
       : { ids: clipboard.ids, targetAthleteId: athleteId, targetDate: date });
     setBusy(false);
     if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Incolla non riuscito." });
-    if (cut) {
-      setClipboard(null);
+    const crossCut = clipboard.mode === "cut" && !sameAthlete;
+    if (cut || crossCut) {
+      setPlannerClip(null);
       setSelected([]);
     }
-    setMessage({ type: "ok", text: cut ? "Allenamenti spostati" : "Allenamenti incollati" });
+    setMessage({
+      type: "ok",
+      text: cut
+        ? "Allenamenti spostati"
+        : crossCut
+          ? "Spostamento tra atleti non possibile: gli allenamenti sono stati copiati."
+          : "Allenamenti incollati"
+    });
     await reload();
   }
 
@@ -352,7 +375,7 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
     if (!data.ok) return setMessage({ type: "error", text: data.error ?? "Eliminazione non riuscita." });
     if (editing && ids.includes(editing.id)) setEditing(null);
     setSelected((cur) => cur.filter((x) => !ids.includes(x)));
-    setClipboard((c) => (c ? { ...c, ids: c.ids.filter((id) => !ids.includes(id)) } : c));
+    if (clipboard && clipboard.sourceAthleteId === athleteId) setPlannerClip({ ...clipboard, ids: clipboard.ids.filter((id) => !ids.includes(id)) });
     setMessage({ type: "ok", text: ids.length === 1 ? "Allenamento eliminato" : "Allenamenti eliminati" });
     await reload();
   }
@@ -445,14 +468,6 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
               {message.href ? <Link href={message.href}>{message.linkText ?? "Apri"}</Link> : null}
             </span>
           ) : null}
-          {clipboard && clipboard.ids.length > 0 ? (
-            <span className="clipboard-hint">
-              <ClipboardPaste size={14} /> {clipboard.ids.length} {clipboard.mode === "cut" ? "da spostare" : "negli appunti"}
-              <button type="button" className="cal-clear" onClick={() => setClipboard(null)} aria-label="Svuota appunti">
-                <X size={12} />
-              </button>
-            </span>
-          ) : null}
           {loading ? <span className="muted">Carico…</span> : null}
         </div>
       </div>
@@ -500,9 +515,12 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
                 <>
                   <MenuItem icon={menuIcons.empty} onClick={() => addEmpty(date)}>Allenamento vuoto</MenuItem>
                   <MenuItem icon={menuIcons.library} onClick={() => { setMenuDate(null); setLibraryDate(date); }}>Dalla libreria</MenuItem>
+                  {clipboard ? (
+                    <MenuItem icon={<ClipboardPaste size={14} />} onClick={() => { setMenuDate(null); void paste(date); }}>Incolla qui</MenuItem>
+                  ) : null}
                 </>
               }
-              canPaste={!!clipboard && clipboard.ids.length > 0 && !busy}
+              canPaste={!!clipboard && !busy}
               onPaste={() => paste(date)}
               canCopy={list.length > 0}
               onCopy={() => setClip(list.map((w) => w.id), "copy")}
@@ -555,6 +573,7 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
           onCopy={() => setClip(selectedOrdered, "copy")}
           onCut={() => setClip(selectedOrdered, "cut")}
           onSaveLibrary={() => setSaveLib("")}
+          onCopyToAthlete={athletes && athletes.length > 1 ? () => setCopyToOpen(true) : undefined}
           onDelete={() => askDelete(selectedOrdered.map((id) => workouts.get(id)).filter((w): w is AthleteWorkout => !!w))}
         />
       ) : null}
@@ -565,6 +584,17 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate }: { athle
 
       {libraryDate ? (
         <LibraryPicker date={libraryDate} busy={busy} onClose={() => setLibraryDate(null)} onPick={(id) => addFromLibrary(libraryDate, id)} />
+      ) : null}
+
+      {copyToOpen ? (
+        <CopyToAthleteDialog
+          athletes={(athletes ?? []).filter((a) => a.id !== athleteId)}
+          count={selected.length}
+          busy={busy}
+          today={today}
+          onClose={() => setCopyToOpen(false)}
+          onSubmit={(target, date) => void copyTo(target, date, selectedOrdered)}
+        />
       ) : null}
 
       {saveLib !== null ? (
@@ -688,6 +718,60 @@ function LibraryPicker({
           </section>
         ))}
       </div>
+    </div>
+  );
+}
+
+function CopyToAthleteDialog({
+  athletes,
+  count,
+  busy,
+  today,
+  onClose,
+  onSubmit
+}: {
+  athletes: Array<{ id: string; name: string }>;
+  count: number;
+  busy: boolean;
+  today: string;
+  onClose: () => void;
+  onSubmit: (athleteId: string, date: string) => void;
+}) {
+  const [target, setTarget] = useState(athletes[0]?.id ?? "");
+  const [date, setDate] = useState(today);
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="copyto-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (target && date) onSubmit(target, date);
+        }}
+      >
+        <div className="modal-head"><h2 id="copyto-title">Copia su altro atleta</h2></div>
+        <p className="muted">
+          {count === 1 ? "L’allenamento selezionato" : `I ${count} allenamenti selezionati`} verr{count === 1 ? "à" : "anno"} copiat{count === 1 ? "o" : "i"} senza risultati, mantenendo la distanza tra i giorni.
+        </p>
+        <label className="field">
+          Atleta
+          <select value={target} onChange={(e) => setTarget(e.target.value)}>
+            {athletes.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          A partire dal
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </label>
+        <div className="modal-actions">
+          <button type="button" className="secondary-button" onClick={onClose}>Annulla</button>
+          <button type="submit" className="primary-button" disabled={busy || !target || !date}>Copia</button>
+        </div>
+      </form>
     </div>
   );
 }

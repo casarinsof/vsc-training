@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ClipboardPill } from "@/components/ClipboardPill";
 import { BrandLogo } from "@/components/BrandLogo";
 import Link from "next/link";
 import Image from "next/image";
@@ -245,6 +246,7 @@ export function CoachShell({
           </div>
         </div>
         <div className={wide ? "content wide" : "content"}>{children}</div>
+        <ClipboardPill />
       </main>
     </div>
   );
