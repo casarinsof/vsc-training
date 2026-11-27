@@ -56,6 +56,28 @@ export function CoachShell({
   const [width, setWidth] = useState(245);
   const [collapsed, setCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const res = await fetch("/api/messages/unread-count", { cache: "no-store" });
+        const data = (await res.json()) as { ok?: boolean; count?: number };
+        if (!cancelled && data.ok) setUnread(data.count ?? 0);
+      } catch {
+        /* rete assente: riprova al prossimo giro */
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("vsc-messages-changed", refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("vsc-messages-changed", refresh);
+    };
+  }, []);
   const resizing = useRef(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const coachCardMenuRef = useRef<HTMLDivElement | null>(null);
@@ -137,7 +159,7 @@ export function CoachShell({
             >
               <Icon size={19} />
               {collapsed ? null : <span>{label}</span>}
-              {slug === "messaggi" && !collapsed ? <b>3</b> : null}
+              {slug === "messaggi" && unread > 0 ? <b aria-label={`${unread} messaggi non letti`}>{unread > 99 ? "99+" : unread}</b> : null}
             </Link>
           ))}
         </nav>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, CalendarDays, ChevronLeft, Repeat, Settings2, XCircle } from "lucide-react";
+import { Activity, CalendarDays, ChevronLeft, MessageSquare, Repeat, Settings2, XCircle } from "lucide-react";
 import { Avatar } from "@/components/AthletesRoster";
 import { AthleteCalendar } from "@/components/AthleteCalendar";
 import { AssignProgramDialog } from "@/components/AssignProgramDialog";
@@ -138,6 +138,9 @@ export function AthleteDetail({ athlete, initialDate }: { athlete: AthleteDetail
             </button>
           ) : null}
           <span className="strip-sep" />
+          <Link href={`/messaggi?atleta=${athlete.id}`} className="strip-icon" title="Messaggi" aria-label={`Scrivi a ${athlete.name}`}>
+            <MessageSquare size={17} />
+          </Link>
           <div className="strip-pop-wrap">
             <button className="strip-icon" title="Dettagli atleta" aria-label="Dettagli atleta" aria-expanded={info} onClick={() => setInfo((v) => !v)}>
               <Settings2 size={17} />

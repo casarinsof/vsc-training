@@ -10,7 +10,7 @@ function longDate(): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function DashboardView({ data, coachName }: { data: DashboardData | null; coachName: string }) {
+export function DashboardView({ data, coachName, unreadMessages = 0 }: { data: DashboardData | null; coachName: string; unreadMessages?: number }) {
   const first = coachName.split(/\s+/)[0] || "Coach";
   return (
     <>
@@ -19,6 +19,11 @@ export function DashboardView({ data, coachName }: { data: DashboardData | null;
           <p className="eyebrow">{longDate().toUpperCase()}</p>
           <h1>Bentornato, {first}.</h1>
           <p>Ecco cosa succede oggi tra i tuoi atleti.</p>
+          {unreadMessages > 0 ? (
+            <p className="dash-unread">
+              <Link href="/messaggi">{unreadMessages === 1 ? "1 messaggio non letto" : `${unreadMessages} messaggi non letti`}</Link>
+            </p>
+          ) : null}
         </div>
         <Link href="/programmi" className="secondary-button">Vai ai programmi</Link>
       </header>

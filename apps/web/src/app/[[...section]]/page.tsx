@@ -1,5 +1,7 @@
 import type { AthleteInviteItem } from "@/components/AthletesInvitePanel";
 import { AthleteDetail } from "@/components/AthleteDetail";
+import { MessagesView } from "@/components/MessagesView";
+import { unreadCount } from "@/lib/messages-repository";
 import { AgendaView } from "@/components/AgendaView";
 import { AthletesRoster } from "@/components/AthletesRoster";
 import { DashboardView } from "@/components/DashboardView";
@@ -47,10 +49,11 @@ export default async function Page({
   searchParams
 }: {
   params: Promise<{ section?: string[] }>;
-  searchParams: Promise<{ data?: string }>;
+  searchParams: Promise<{ data?: string; atleta?: string }>;
 }) {
   const segments = (await params).section ?? [];
-  const initialDate = (await searchParams).data;
+  const query = await searchParams;
+  const initialDate = query.data;
   const route = segments[0] ?? "dashboard";
   const athleteId = route === "atleti" ? segments[1] : undefined;
   let roster: RosterAthlete[] = [];
@@ -58,6 +61,7 @@ export default async function Page({
   let detail: AthleteDetailData | null = null;
   let detailError = false;
   let dashboard: DashboardData | null = null;
+  let unreadMessages = 0;
   let assignOptions: { programs: ProgramOption[]; athletes: AthleteOption[] } | undefined;
   let initialPrograms = undefined;
   let programAthletes: Record<string, Array<{ id: string; name: string }>> | undefined;
@@ -97,6 +101,7 @@ export default async function Page({
       if (route === "dashboard") {
         try {
           dashboard = await loadDashboard(supabase, user.id, todayInRome());
+          unreadMessages = await unreadCount(supabase).catch(() => 0);
         } catch (error) {
           console.error("[dashboard] load failed:", error);
         }
@@ -149,7 +154,8 @@ export default async function Page({
       coachEmail={coachEmail}
       coachAvatarUrl={coachAvatarUrl}
     >
-      {route === "dashboard" && <DashboardView data={dashboard} coachName={coachName} />}
+      {route === "dashboard" && <DashboardView data={dashboard} coachName={coachName} unreadMessages={unreadMessages} />}
+      {route === "messaggi" && <MessagesView initialAthleteId={uuidRe.test(query.atleta ?? "") ? query.atleta : undefined} />}
       {route === "calendario" && <AgendaView />}
       {route === "atleti" && !athleteId && (
         <AthletesRoster athletes={roster} invites={initialInvites} loadError={rosterError} />
@@ -182,7 +188,7 @@ export default async function Page({
           />
         </>
       )}
-      {route !== "dashboard" && route !== "calendario" && route !== "programmi" && route !== "impostazioni" && route !== "atleti" && (
+      {route !== "dashboard" && route !== "messaggi" && route !== "calendario" && route !== "programmi" && route !== "impostazioni" && route !== "atleti" && (
         <GenericSection section={route} />
       )}
     </CoachShell>
