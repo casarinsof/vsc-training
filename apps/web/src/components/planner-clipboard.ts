@@ -14,34 +14,40 @@ export interface PlannerClip {
 const KEY = "vsc-planner-clipboard";
 const EVENT = "vsc-planner-clipboard";
 
+// localStorage (non sessionStorage): gli appunti devono essere gli stessi in tutte le schede del browser.
+// Con sessionStorage ogni scheda aveva la sua copia e si incollava una selezione vecchia.
 function read(): string {
   try {
-    return window.sessionStorage.getItem(KEY) ?? "";
+    return window.localStorage.getItem(KEY) ?? "";
   } catch {
     return "";
   }
 }
 
 function subscribe(cb: () => void) {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === KEY) cb();
+  };
   window.addEventListener(EVENT, cb);
-  window.addEventListener("storage", cb);
+  window.addEventListener("storage", onStorage);
   return () => {
     window.removeEventListener(EVENT, cb);
-    window.removeEventListener("storage", cb);
+    window.removeEventListener("storage", onStorage);
   };
 }
 
 export function setPlannerClip(clip: PlannerClip | null) {
   try {
-    if (clip && clip.ids.length > 0) window.sessionStorage.setItem(KEY, JSON.stringify({ ...clip, count: clip.ids.length }));
-    else window.sessionStorage.removeItem(KEY);
+    if (clip && clip.ids.length > 0) window.localStorage.setItem(KEY, JSON.stringify({ ...clip, count: clip.ids.length }));
+    else window.localStorage.removeItem(KEY);
+    window.sessionStorage.removeItem(KEY); // pulizia della vecchia versione
   } catch {
-    /* sessionStorage non disponibile */
+    /* storage non disponibile */
   }
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Appunti degli allenamenti, condivisi tra le pagine degli atleti (sessionStorage). */
+/** Appunti degli allenamenti, condivisi tra le pagine e le schede degli atleti (localStorage). */
 export function usePlannerClip(): PlannerClip | null {
   const raw = useSyncExternalStore(subscribe, read, () => "");
   return useMemo(() => {

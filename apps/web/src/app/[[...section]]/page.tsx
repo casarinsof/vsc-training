@@ -18,7 +18,8 @@ import { todayInRome, type AthleteOption, type ProgramOption, type RosterAthlete
 import { CoachShell } from "@/components/CoachShell";
 import { CoachProfileSettings } from "@/components/CoachProfileSettings";
 import { ProgramEditor } from "@/components/ProgramEditor";
-import { hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import { getServerSupabaseClient, hasSupabaseAuthConfig } from "@/lib/supabase-auth-server";
+import type { Metadata } from "next";
 import { requireCoach } from "@/lib/require-coach";
 import { loadProgramsForEditor } from "@/lib/program-repository";
 import { Dumbbell, Plus } from "lucide-react";
@@ -42,6 +43,21 @@ function GenericSection({ section }: { section: string }) {
       <section className="panel empty-state"><Dumbbell size={42} /><h2>Area {content.title.toLowerCase()}</h2><p>La struttura è pronta per collegare i dati Supabase. Nell’MVP puoi già esplorare il flusso e il design.</p><button className="secondary-button">Configura sezione</button></section>
     </>
   );
+}
+
+// Titolo della scheda del browser: con più atleti aperti in schede diverse si riconoscono dal nome.
+export async function generateMetadata({ params }: { params: Promise<{ section?: string[] }> }): Promise<Metadata> {
+  const [route, athleteId] = (await params).section ?? [];
+  if (route !== "atleti" || !athleteId || !uuidRe.test(athleteId)) return {};
+  try {
+    const supabase = await getServerSupabaseClient();
+    if (!supabase) return {};
+    const { data } = await supabase.from("profiles").select("full_name").eq("id", athleteId).maybeSingle();
+    const name = (data as { full_name?: string | null } | null)?.full_name?.trim();
+    return name ? { title: `${name} | VSC Training` } : {};
+  } catch {
+    return {};
+  }
 }
 
 export default async function Page({
