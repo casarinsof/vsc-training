@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent, type ReactNode, type RefObject, type UIEventHandler } from "react";
-import { Bookmark, CalendarPlus, Check, ClipboardPaste, Clock, Copy, Scissors, Trash2, Users, X, Library } from "lucide-react";
+import { Bookmark, Camera, MessageSquare, CalendarPlus, Check, ClipboardPaste, Clock, Copy, Scissors, Trash2, Users, X, Library } from "lucide-react";
 import { blockLetter } from "@vsc-training/shared";
 
 const dowLabels = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"];
@@ -214,6 +214,8 @@ interface PlannerWorkoutProps {
   cooldown?: string;
   blocks: PlannerBlock[];
   footer?: ReactNode;
+  commentCount?: number;
+  mediaCount?: number;
   /** blockId: clic su un blocco; "warmup"/"cooldown" per le sezioni. */
   onOpen: (target?: string) => void;
   onCopy: () => void;
@@ -234,6 +236,8 @@ export function PlannerWorkout({
   cooldown,
   blocks,
   footer,
+  commentCount,
+  mediaCount,
   onOpen,
   onCopy,
   onDelete,
@@ -268,6 +272,12 @@ export function PlannerWorkout({
           {status === "missed" ? <X size={12} className="ko" aria-hidden="true" /> : null}
           {title}
         </button>
+        {commentCount ? (
+          <button type="button" className="cal-comments" title="Apri i commenti" aria-label={`${commentCount} commenti${mediaCount ? `, con ${mediaCount} foto o video` : ""}`} onClick={() => onOpen("comments")}>
+            <MessageSquare size={11} /> {commentCount}
+            {mediaCount ? <Camera size={11} /> : null}
+          </button>
+        ) : null}
         <span className="cal-wo-tools">
           <button type="button" title="Copia" aria-label={`Copia ${title}`} onClick={onCopy}>
             <Copy size={11} />

@@ -89,6 +89,11 @@ export function InlineWorkoutEditor({
   const q = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
 
   useEffect(() => {
+    if (focusBlockId === "comments") {
+      q("[data-comments]")?.scrollIntoView({ block: "center" });
+      q("[data-comment-input]")?.focus({ preventScroll: true });
+      return;
+    }
     const target =
       focusBlockId === "warmup"
         ? q("[data-warmup]")

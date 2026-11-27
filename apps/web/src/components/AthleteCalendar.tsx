@@ -392,7 +392,7 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate, athletes 
 
   function openWorkout(id: string, target?: string) {
     if (editing?.id === id) {
-      const sel = target === "warmup" ? "[data-warmup]" : target === "cooldown" ? "[data-cooldown]" : target ? `[data-block-text="${target}"]` : null;
+      const sel = target === "comments" ? "[data-comment-input]" : target === "warmup" ? "[data-warmup]" : target === "cooldown" ? "[data-cooldown]" : target ? `[data-block-text="${target}"]` : null;
       if (sel) document.querySelector<HTMLElement>(sel)?.focus();
       return;
     }
@@ -426,6 +426,14 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate, athletes 
           void reload();
         }}
         onError={(text) => setMessage({ type: "error", text })}
+        athleteName={athleteName}
+        onCounts={(id, comments, media) =>
+          setWorkouts((m) => {
+            const cur = m.get(id) as (AthleteWorkout & { commentCount?: number; mediaCount?: number }) | undefined;
+            if (!cur || (cur.commentCount ?? 0) === comments && (cur.mediaCount ?? 0) === media) return m;
+            return new Map(m).set(id, { ...cur, commentCount: comments, mediaCount: media });
+          })
+        }
       />
     );
   }
@@ -554,6 +562,8 @@ export function AthleteCalendar({ athleteId, athleteName, initialDate, athletes 
                         </div>
                       ) : null
                     }
+                    commentCount={(w as AthleteWorkout & { commentCount?: number }).commentCount}
+                    mediaCount={(w as AthleteWorkout & { mediaCount?: number }).mediaCount}
                     onOpen={(target) => openWorkout(w.id, target)}
                     onCopy={() => setClip([w.id], "copy")}
                     onDelete={() => askDelete([w])}

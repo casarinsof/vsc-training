@@ -192,3 +192,19 @@ begin
   insert into public.messages (conversation_id, sender_id, body, read_at, created_at)
   values (c_marco, coach_id, 'Ciao Marco, benvenuto! Per qualsiasi dubbio scrivimi qui.', null, now() - interval '1 day');
 end $$;
+
+-- Commenti di esempio su un allenamento passato completato di Elena.
+do $$
+declare
+  coach_id uuid := '00000000-0000-0000-0000-0000000000c1';
+  elena_id uuid := '00000000-0000-0000-0000-0000000000a1';
+  v_aw uuid;
+begin
+  select aw.id into v_aw from public.athlete_workouts aw
+  join public.profiles p on p.id = aw.athlete_id and p.full_name = 'Elena Rossi'
+  where aw.completed_at is not null and aw.scheduled_on < current_date
+  order by aw.scheduled_on limit 1;
+  insert into public.workout_comments (athlete_workout_id, author_id, body, created_at) values
+    (v_aw, elena_id, 'Coach, sull''ultima serie lo squat mi è sembrato un po'' instabile. Puoi guardare il video?', now() - interval '5 days'),
+    (v_aw, coach_id, 'Ho visto, ottima profondità. Tieni il busto più rigido in uscita e restiamo su questo carico.', now() - interval '5 days' + interval '2 hours');
+end $$;

@@ -87,7 +87,32 @@ export async function loadCalendar(
     .order("position")
     .order("created_at");
   if (error) throw error;
-  return sortWorkoutRows((data ?? []) as Row[]).map(mapWorkout);
+  const workouts = sortWorkoutRows((data ?? []) as Row[]).map(mapWorkout);
+  await attachCommentCounts(supabase, workouts);
+  return workouts;
+}
+
+/** One aggregated query per range: fills commentCount / mediaCount. */
+async function attachCommentCounts(supabase: Client, workouts: AthleteWorkout[]): Promise<void> {
+  if (workouts.length === 0) return;
+  const { data, error } = await supabase
+    .from("workout_comments")
+    .select("athlete_workout_id,media_attachments(id)")
+    .in("athlete_workout_id", workouts.map((w) => w.id));
+  if (error) throw error;
+  const counts = new Map<string, { c: number; m: number }>();
+  for (const r of (data ?? []) as unknown as Row[]) {
+    const k = r.athlete_workout_id as string;
+    const e = counts.get(k) ?? { c: 0, m: 0 };
+    e.c += 1;
+    e.m += ((r.media_attachments as unknown[] | null) ?? []).length;
+    counts.set(k, e);
+  }
+  for (const w of workouts) {
+    const e = counts.get(w.id);
+    w.commentCount = e?.c ?? 0;
+    w.mediaCount = e?.m ?? 0;
+  }
 }
 
 export async function loadWorkoutsByIds(supabase: Client, ids: string[]): Promise<AthleteWorkout[]> {

@@ -34,6 +34,8 @@ export interface AthleteWorkout {
   sessionRpe: number | null;
   athleteFeedback: string;
   durationMinutes: number | null;
+  commentCount?: number;
+  mediaCount?: number;
   blocks: AthleteWorkoutBlock[];
 }
 

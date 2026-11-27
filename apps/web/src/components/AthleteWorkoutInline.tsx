@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import type { AthleteWorkout, WorkoutBlock } from "@vsc-training/shared";
+import { WorkoutComments } from "@/components/WorkoutComments";
 import { InlineWorkoutEditor, type CloseReason, type SaveState } from "@/components/InlineWorkoutEditor";
 import { formatDate } from "@/lib/athlete-types";
 
@@ -17,6 +18,8 @@ interface Props {
   onSaved: (workout: AthleteWorkout) => void;
   onMoved: () => void;
   onError: (message: string) => void;
+  athleteName: string;
+  onCounts?: (workoutId: string, comments: number, media: number) => void;
 }
 
 async function call(url: string, method: string, body: unknown): Promise<AthleteWorkout> {
@@ -41,7 +44,7 @@ const fmtTime = (value: string) =>
   new Date(value).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Modifica in linea di un allenamento dell'atleta, con salvataggio automatico. */
-export function AthleteWorkoutInline({ workout, heading, focusBlockId, full, onToggleFull, onHistory, onClose, onSaved, onMoved, onError }: Props) {
+export function AthleteWorkoutInline({ workout, heading, focusBlockId, full, onToggleFull, onHistory, onClose, onSaved, onMoved, onError, onCounts, athleteName }: Props) {
   const [title, setTitle] = useState(workout.title);
   const [description, setDescription] = useState(workout.description);
   const [warmup, setWarmup] = useState(workout.warmup ?? "");
@@ -214,6 +217,8 @@ export function AthleteWorkoutInline({ workout, heading, focusBlockId, full, onT
         );
       }}
       footer={
+        <>
+        <WorkoutComments workoutId={workout.id} athleteName={athleteName} onCounts={(c, m) => onCounts?.(workout.id, c, m)} />
         <div className="ci-footer">
           {hasLog ? (
             <div className="ci-log">
@@ -234,6 +239,7 @@ export function AthleteWorkoutInline({ workout, heading, focusBlockId, full, onT
             </button>
           </div>
         </div>
+        </>
       }
     />
   );
