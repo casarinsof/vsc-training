@@ -13,7 +13,12 @@ function resolveSupabaseUrl(raw: string | undefined) {
   if (!raw || !__DEV__) return raw;
   const match = raw.match(/^https?:\/\/([^/:]+)/);
   if (!match || !LOCAL_HOST.test(match[1])) return raw;
-  if (Platform.OS === "web") return "http://127.0.0.1:54321";
+  if (Platform.OS === "web") {
+    // Browser sul Mac: Supabase diretto. Browser del telefono (tunnel): proxy /supabase di Metro.
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const onMac = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    return onMac || !origin ? "http://127.0.0.1:54321" : `${origin}/supabase`;
+  }
   const hostUri = Constants.expoConfig?.hostUri;
   if (!hostUri) return raw;
   const host = hostUri.split("/")[0];
