@@ -168,3 +168,27 @@ begin
   insert into public.athlete_workout_blocks (athlete_workout_id, position, title, kind, instructions, rpe) values
     (v_extra, 0, 'Corsa continua', 'single', E'30'' a ritmo conversazionale\nFC zona 2', 4);
 end $$;
+
+-- Conversazioni di esempio coach <-> atleti.
+do $$
+declare
+  coach_id uuid := '00000000-0000-0000-0000-0000000000c1';
+  elena_id uuid := '00000000-0000-0000-0000-0000000000a1';
+  marco_id uuid := '00000000-0000-0000-0000-0000000000a2';
+  c_elena uuid;
+  c_marco uuid;
+begin
+  insert into public.conversations (coach_id, athlete_id) values (coach_id, elena_id) returning id into c_elena;
+  insert into public.conversations (coach_id, athlete_id) values (coach_id, marco_id) returning id into c_marco;
+
+  insert into public.messages (conversation_id, sender_id, body, read_at, created_at) values
+    (c_elena, coach_id, 'Ciao Elena, come è andata la seduta di lunedì?', now() - interval '3 days', now() - interval '3 days'),
+    (c_elena, elena_id, 'Ciao coach! Bene, lo squat era pesante ma ho chiuso tutte le serie.', now() - interval '3 days' + interval '1 hour', now() - interval '3 days' + interval '40 minutes'),
+    (c_elena, coach_id, 'Ottimo. Mercoledì proviamo ad aumentare di 2,5 kg se le sensazioni restano buone.', now() - interval '2 days', now() - interval '2 days'),
+    (c_elena, elena_id, 'Perfetto, grazie!', now() - interval '2 days' + interval '1 hour', now() - interval '2 days' + interval '30 minutes'),
+    (c_elena, coach_id, 'Ricordati di dormire bene prima della seduta di domani.', now() - interval '1 day', now() - interval '1 day'),
+    (c_elena, elena_id, 'Domani ho un po'' di mal di schiena, posso ridurre il carico dello stacco?', null, now() - interval '3 hours');
+
+  insert into public.messages (conversation_id, sender_id, body, read_at, created_at)
+  values (c_marco, coach_id, 'Ciao Marco, benvenuto! Per qualsiasi dubbio scrivimi qui.', null, now() - interval '1 day');
+end $$;
