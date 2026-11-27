@@ -1,3 +1,4 @@
+import { exerciseSearchTokens, isoDate, matchesExerciseQuery } from "@vsc-training/shared";
 import type { AthleteWorkout, AthleteWorkoutBlock, BlockKind } from "@vsc-training/shared";
 import { supabase } from "./supabase";
 
@@ -138,4 +139,57 @@ export async function completeWorkout(
 export async function reopenWorkout(id: string): Promise<void> {
   const { error } = await client().rpc("reopen_workout", { p_id: id });
   if (error) throw new Error(error.message);
+}
+
+export interface ExerciseHistoryEntry {
+  blockId: string;
+  workoutId: string;
+  scheduledOn: string;
+  workoutTitle: string;
+  title: string;
+  instructions: string;
+  result: string;
+  completed: boolean;
+}
+
+interface HistoryRow {
+  id: string;
+  title: string;
+  instructions: string | null;
+  result: string | null;
+  completed: boolean;
+  athlete_workouts: { id: string; scheduled_on: string; title: string; athlete_id: string };
+}
+
+export async function listExerciseHistory(query: string, excludeBlockId?: string): Promise<ExerciseHistoryEntry[]> {
+  const tokens = exerciseSearchTokens(query);
+  if (tokens.length === 0) return [];
+  const db = client();
+  const { data: auth } = await db.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) throw new Error("Non autenticato.");
+  let q = db
+    .from("athlete_workout_blocks")
+    .select("id,title,instructions,result,completed,athlete_workouts!inner(id,scheduled_on,title,athlete_id)")
+    .eq("athlete_workouts.athlete_id", uid)
+    .lte("athlete_workouts.scheduled_on", isoDate(new Date()))
+    .neq("result", "");
+  if (excludeBlockId) q = q.neq("id", excludeBlockId);
+  for (const t of tokens) q = q.ilike("title", `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  const { data, error } = await q.limit(200).returns<HistoryRow[]>();
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .filter((r) => matchesExerciseQuery(r.title, query))
+    .map((r) => ({
+      blockId: r.id,
+      workoutId: r.athlete_workouts.id,
+      scheduledOn: r.athlete_workouts.scheduled_on,
+      workoutTitle: r.athlete_workouts.title,
+      title: r.title,
+      instructions: r.instructions ?? "",
+      result: r.result ?? "",
+      completed: r.completed
+    }))
+    .sort((a, b) => b.scheduledOn.localeCompare(a.scheduledOn))
+    .slice(0, 30);
 }

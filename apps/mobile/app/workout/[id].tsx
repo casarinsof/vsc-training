@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radii, spacing } from "@vsc-training/design-tokens";
 import {
@@ -9,7 +9,7 @@ import {
   type AthleteWorkout,
   type AthleteWorkoutBlock
 } from "@vsc-training/shared";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
   KeyboardAvoidingView,
   Linking,
@@ -24,6 +24,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBadge, ErrorBlock, LoadingBlock } from "../../components/WorkoutUi";
+import { ExerciseHistorySheet } from "../../components/ExerciseHistorySheet";
 import { WorkoutMedia } from "../../components/WorkoutMedia";
 import { completeWorkout, getWorkout, reopenWorkout, saveBlockResult } from "../../lib/workouts-sync";
 
@@ -49,6 +50,7 @@ export default function WorkoutDetailScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [historyBlock, setHistoryBlock] = useState<AthleteWorkoutBlock | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetRpe, setSheetRpe] = useState("");
   const [sheetFeedback, setSheetFeedback] = useState("");
@@ -66,9 +68,11 @@ export default function WorkoutDetailScreen() {
     setLoading(false);
   }, [id]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   async function saveBlock(block: AthleteWorkoutBlock, result: string, completed: boolean) {
     setActionError(null);
@@ -158,7 +162,9 @@ export default function WorkoutDetailScreen() {
                 key={block.id}
                 block={block}
                 letter={blockLetter(i)}
-                onSave={(result, completed) => saveBlock(block, result, completed)}
+                onOpen={() => router.push({ pathname: "/block/[blockId]", params: { blockId: block.id, workoutId: workout.id } })}
+                onToggle={() => saveBlock(block, block.result, !block.completed).catch(() => {})}
+                onHistory={() => setHistoryBlock(block)}
               />
             ))}
 
@@ -235,32 +241,57 @@ export default function WorkoutDetailScreen() {
           </View>
         </View>
       </Modal>
+      <ExerciseHistorySheet
+        visible={!!historyBlock}
+        initialQuery={historyBlock?.title ?? ""}
+        excludeBlockId={historyBlock?.id}
+        onClose={() => setHistoryBlock(null)}
+        onOpenWorkout={(wid) => {
+          if (wid !== id) router.push(`/workout/${wid}`);
+        }}
+      />
     </SafeAreaView>
+  );
+}
+
+function Linkified({ text, style }: { text: string; style: object }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return (
+    <Text style={style}>
+      {parts.map((part, i) =>
+        /^https?:\/\//.test(part) ? (
+          <Text key={i} style={styles.urlLink} onPress={() => Linking.openURL(part).catch(() => {})}>
+            {part}
+          </Text>
+        ) : (
+          part
+        )
+      )}
+    </Text>
   );
 }
 
 function BlockCard({
   block,
   letter,
-  onSave
+  onOpen,
+  onToggle,
+  onHistory
 }: {
   block: AthleteWorkoutBlock;
   letter: string;
-  onSave: (result: string, completed: boolean) => Promise<void>;
+  onOpen: () => void;
+  onToggle: () => void;
+  onHistory: () => void;
 }) {
-  const [text, setText] = useState(block.result);
-  useEffect(() => setText(block.result), [block.result]);
-
-  function save(result: string, completed: boolean) {
-    onSave(result, completed).catch(() => {});
-  }
-
+  const hasResult = block.result.trim().length > 0;
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <Text style={styles.cardLetter}>{letter}</Text>
         <TouchableOpacity
-          onPress={() => save(text, !block.completed)}
+          onPress={onToggle}
+          hitSlop={8}
           style={[styles.check, block.completed && styles.checkDone]}
           accessibilityLabel={block.completed ? "Segna come non fatto" : "Segna come fatto"}
         >
@@ -269,10 +300,10 @@ function BlockCard({
       </View>
       <View style={styles.cardBody}>
         <Text style={styles.cardTitle}>{block.title || "Blocco"}</Text>
-        {block.instructions ? (
+        {block.instructions.trim() ? (
           <>
             <Text style={styles.label}>Istruzioni</Text>
-            <Text style={styles.instructions}>{block.instructions}</Text>
+            <Linkified text={block.instructions} style={styles.instructions} />
           </>
         ) : null}
         {block.videoUrl ? (
@@ -281,18 +312,21 @@ function BlockCard({
             <Text style={styles.videoText}>Video</Text>
           </TouchableOpacity>
         ) : null}
-        <Text style={styles.label}>Risultato</Text>
-        <TextInput
-          style={styles.input}
-          placeholder={`Aggiungi risultati per ${letter}`}
-          placeholderTextColor={colors.textMuted}
-          value={text}
-          onChangeText={setText}
-          onBlur={() => {
-            if (text !== block.result) save(text, block.completed);
-          }}
-          multiline
-        />
+        {hasResult ? (
+          <View style={styles.resultBox}>
+            <Text style={styles.resultLabel}>Il tuo risultato</Text>
+            <Text style={styles.resultText}>{block.result}</Text>
+          </View>
+        ) : null}
+        <TouchableOpacity style={styles.outlined} onPress={onOpen}>
+          <Text style={styles.outlinedText}>
+            {hasResult ? "Modifica" : "Aggiungi"} risultati per {letter}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.historyLink} onPress={onHistory} hitSlop={8}>
+          <Ionicons name="time-outline" size={16} color={colors.primaryBright} />
+          <Text style={styles.historyText}>Storico esercizio</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -337,12 +371,28 @@ const styles = StyleSheet.create({
     justifyContent: "center"
   },
   checkDone: { backgroundColor: colors.success, borderColor: colors.success },
-  cardBody: { backgroundColor: colors.surface, padding: spacing.lg },
-  cardTitle: { color: colors.text, fontSize: 19, fontWeight: "800", lineHeight: 26 },
+  cardBody: { backgroundColor: colors.surface, padding: spacing.md },
+  cardTitle: { flex: 1, color: colors.text, fontSize: 19, fontWeight: "800", lineHeight: 26 },
   label: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 16 },
-  instructions: { color: colors.text, fontSize: 16, lineHeight: 24, marginTop: 10 },
+  instructions: { color: colors.text, fontSize: 15, lineHeight: 22, marginTop: 6 },
   video: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 14 },
   videoText: { color: colors.primaryBright, fontSize: 13, fontWeight: "700" },
+  urlLink: { color: colors.primaryBright, textDecorationLine: "underline" },
+  outlined: {
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 16
+  },
+  outlinedText: { color: colors.primaryBright, fontSize: 14, fontWeight: "800" },
+  historyLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 14 },
+  historyText: { color: colors.primaryBright, fontSize: 13, fontWeight: "600" },
+  resultBox: { backgroundColor: colors.surfaceRaised, borderRadius: radii.sm, padding: 12, marginTop: 14 },
+  resultLabel: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
+  resultText: { color: colors.text, fontSize: 14, lineHeight: 20, marginTop: 3 },
   input: {
     marginTop: 10,
     minHeight: 48,

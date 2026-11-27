@@ -28,6 +28,7 @@ export interface Comment {
   authorId: string;
   body: string;
   createdAt: string;
+  blockId: string | null;
   attachments: Attachment[];
 }
 
@@ -54,6 +55,7 @@ interface CommentRow {
   author_id: string;
   body: string;
   created_at: string;
+  athlete_workout_block_id: string | null;
   media_attachments: AttachmentRow[] | null;
 }
 
@@ -63,8 +65,8 @@ function client() {
 }
 
 const withDuration =
-  "id,author_id,body,created_at,media_attachments(id,kind,storage_path,caption,size_bytes,duration_seconds)";
-const withoutDuration = "id,author_id,body,created_at,media_attachments(id,kind,storage_path,caption,size_bytes)";
+  "id,author_id,body,created_at,athlete_workout_block_id,media_attachments(id,kind,storage_path,caption,size_bytes,duration_seconds)";
+const withoutDuration = "id,author_id,body,created_at,athlete_workout_block_id,media_attachments(id,kind,storage_path,caption,size_bytes)";
 let durationColumn = true;
 
 function mapComment(r: CommentRow): Comment {
@@ -73,6 +75,7 @@ function mapComment(r: CommentRow): Comment {
     authorId: r.author_id,
     body: r.body,
     createdAt: r.created_at,
+    blockId: r.athlete_workout_block_id ?? null,
     attachments: (r.media_attachments ?? []).map((a) => ({
       id: a.id,
       kind: a.kind === "video" ? "video" : "image",
@@ -84,14 +87,13 @@ function mapComment(r: CommentRow): Comment {
   };
 }
 
-export async function listComments(athleteWorkoutId: string): Promise<Comment[]> {
-  const run = (cols: string) =>
-    client()
-      .from("workout_comments")
-      .select(cols)
-      .eq("athlete_workout_id", athleteWorkoutId)
+export async function listComments(athleteWorkoutId: string, blockId: string | null = null): Promise<Comment[]> {
+  const run = (cols: string) => {
+    const q = client().from("workout_comments").select(cols).eq("athlete_workout_id", athleteWorkoutId);
+    return (blockId ? q.eq("athlete_workout_block_id", blockId) : q.is("athlete_workout_block_id", null))
       .order("created_at", { ascending: true })
       .returns<CommentRow[]>();
+  };
   let res = await run(durationColumn ? withDuration : withoutDuration);
   if (res.error && durationColumn && /duration_seconds/.test(res.error.message)) {
     durationColumn = false;
@@ -168,7 +170,8 @@ export async function postComment(
   athleteWorkoutId: string,
   body: string,
   files: PickedFile[],
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (done: number, total: number) => void,
+  blockId: string | null = null
 ): Promise<void> {
   const db = client();
   const uploaded: Array<{ file: PickedFile; path: string }> = [];
@@ -180,7 +183,7 @@ export async function postComment(
     }
     const { data, error } = await db
       .from("workout_comments")
-      .insert({ athlete_workout_id: athleteWorkoutId, author_id: athleteId, body })
+      .insert({ athlete_workout_id: athleteWorkoutId, author_id: athleteId, body, athlete_workout_block_id: blockId })
       .select("id")
       .single<{ id: string }>();
     if (error) throw new Error(error.message);
