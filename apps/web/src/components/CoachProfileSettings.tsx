@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Save } from "lucide-react";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 
 interface CoachProfileSettingsProps {
   initialFullName: string;
@@ -125,6 +126,16 @@ export function CoachProfileSettings({
         {status === "saved" ? <p className="form-ok">Profilo aggiornato.</p> : null}
         {status === "error" ? <p className="form-error">{error}</p> : null}
       </form>
+
+      <hr className="settings-separator" />
+
+      <div className="profile-form">
+        <h2>Aspetto</h2>
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+          Scegli il tema. «Automatico» segue le impostazioni del dispositivo. La scelta vale solo su questo dispositivo.
+        </p>
+        <ThemeSwitcher />
+      </div>
 
       <hr className="settings-separator" />
 

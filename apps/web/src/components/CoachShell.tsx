@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ClipboardPill } from "@/components/ClipboardPill";
 import { BrandLogo } from "@/components/BrandLogo";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -198,6 +199,7 @@ export function CoachShell({
             <div className="coach-popover">
               <strong>{displayName}</strong>
               {displayEmail ? <small>{displayEmail}</small> : null}
+              <ThemeSwitcher />
               <Link href="/impostazioni" className="profile-link" onClick={() => setProfileOpen(false)}>
                 Apri impostazioni
               </Link>
@@ -255,6 +257,7 @@ export function CoachShell({
               <div className="profile-popover">
                 <strong>{displayName}</strong>
                 {displayEmail ? <small>{displayEmail}</small> : null}
+                <ThemeSwitcher />
                 <Link href="/impostazioni" className="profile-link" onClick={() => setProfileOpen(false)}>
                   Apri impostazioni
                 </Link>

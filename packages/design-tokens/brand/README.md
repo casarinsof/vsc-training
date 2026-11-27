@@ -4,6 +4,7 @@ Logo ufficiale: linea ECG rossa con estremità sfumate + "VSC" + "TRAINING PROGR
 
 ## File
 - `vsc-logo.svg` — lockup completo, sfondo trasparente, testo bianco (viewBox `0 200 1290 730`). Solo su sfondi scuri.
+- `vsc-logo-light.svg` — stesso lockup con testo scuro (`#16161a`) per sfondi chiari (tema chiaro).
 - `vsc-mark.svg` — solo la linea ECG (viewBox `0 205 760 570`): favicon, icona app, sidebar compressa.
 - `vsc-logo-original.jpg` — originale di riferimento (1290×1280).
 - `../src/brand.ts` — gli stessi tracciati come costanti TS (`brand.logo`, `brand.mark`: `viewBox`, `heartbeat`, `vsc`, `training`, gradiente, spessori), esportati da `@vsc-training/design-tokens`. Il testo è fatto di tracciati (nessun font necessario).

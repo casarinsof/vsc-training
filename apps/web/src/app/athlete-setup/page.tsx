@@ -128,7 +128,7 @@ export default function AthleteSetupPage() {
         </form>
 
         {message ? (
-          <p className="muted" style={{ color: status === "error" ? "#ff6b5e" : "#3fcf7f", margin: 0 }}>
+          <p className="muted" style={{ color: status === "error" ? "var(--danger)" : "var(--success)", margin: 0 }}>
             {message}
           </p>
         ) : null}

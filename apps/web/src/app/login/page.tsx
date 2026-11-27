@@ -110,7 +110,7 @@ export default function LoginPage() {
         </form>
 
         {message ? (
-          <p className="muted" style={{ marginTop: 12, color: status === "error" ? "#ff6b5e" : undefined }}>
+          <p className="muted" style={{ marginTop: 12, color: status === "error" ? "var(--danger)" : undefined }}>
             {message}
           </p>
         ) : null}
